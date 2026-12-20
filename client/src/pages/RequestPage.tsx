@@ -195,7 +195,7 @@ export function RequestPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text-primary min-h-[40px]"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text-primary min-h-[44px]"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           New search
@@ -476,7 +476,7 @@ export function RequestPage() {
                 type="button"
                 aria-label="Close gate pass"
                 onClick={() => setShowGatePass(false)}
-                className="no-print min-w-[36px] min-h-[36px] rounded hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+                className="no-print min-w-[44px] min-h-[44px] rounded hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -544,14 +544,14 @@ export function RequestPage() {
                 <button
                   type="button"
                   onClick={() => setShowGatePass(false)}
-                  className="min-h-[40px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
+                  className="min-h-[44px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
                 >
                   Close
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded bg-text-primary text-surface-elevated text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded bg-text-primary text-surface-elevated text-xs font-semibold cursor-pointer"
                 >
                   <Printer className="w-4 h-4" aria-hidden="true" />
                   Print slip

@@ -293,7 +293,7 @@ export function HomePage() {
                 setQuery(example);
                 submitSearch(example);
               }}
-              className="min-h-[40px] px-3 py-1.5 rounded border border-border bg-surface-elevated text-sm font-medium text-text-primary hover:border-accent hover:text-accent cursor-pointer transition-colors"
+              className="min-h-[44px] px-3 py-1.5 rounded border border-border bg-surface-elevated text-sm font-medium text-text-primary hover:border-accent hover:text-accent cursor-pointer transition-colors"
             >
               {example}
             </button>

@@ -540,7 +540,7 @@ export function ResultsPage() {
                                   }));
                                 }}
                                 aria-expanded={Boolean(openMathByStock[item.stockId])}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer tabular-nums"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer tabular-nums"
                               >
                                 Score {item.score} · math
                               </button>
@@ -556,7 +556,7 @@ export function ResultsPage() {
                                   void handleExplain(item);
                                 }}
                                 disabled={explainState?.loading}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer"
                               >
                                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                                 {explainState?.loading ? 'Explaining…' : 'Explain'}

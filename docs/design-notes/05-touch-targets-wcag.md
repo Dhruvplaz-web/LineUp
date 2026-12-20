@@ -1,0 +1,3 @@
+# Design Note 05 — WCAG 2.2 & Material Design 3 Touch-Target Pass (`>= 44 px`)
+
+Grounded in **W3C WCAG 2.2** (`S167`, Success Criterion 2.5.5 Enhanced `44×44 px`) and **Google Material Design 3** (`S168`, `48×48 dp` for mobile/high-stress UI), emergency line-down maintenance workflows cannot rely on small `32 px` or `36 px` hit targets. We promoted all 12 sub-`44 px` interactive buttons, quick-search chips, modal close controls, and nav links across `ResultsPage`, `HomePage`, `HolderPage`, `RequestPage`, and `Layout` to `min-h-[44px]` (plus `min-w-[44px]` on icon-only controls). Zero dependencies.

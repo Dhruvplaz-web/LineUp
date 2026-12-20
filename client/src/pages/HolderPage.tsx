@@ -465,7 +465,7 @@ export function HolderPage() {
           <button
             type="button"
             onClick={() => void loadInbox(selectedHolderId)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Refresh
@@ -746,7 +746,7 @@ export function HolderPage() {
               type="button"
               disabled={csvBusy || !pastedText.trim()}
               onClick={() => void handlePastePreview()}
-              className="w-full min-h-[40px] rounded border border-border bg-surface hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold cursor-pointer"
+              className="w-full min-h-[44px] rounded border border-border bg-surface hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold cursor-pointer"
             >
               {csvBusy ? 'Parsing…' : 'Preview pasted lines'}
             </button>
@@ -789,7 +789,7 @@ export function HolderPage() {
                   setCsvPreview(null);
                   setCsvRows([]);
                 }}
-                className="min-h-[40px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -797,7 +797,7 @@ export function HolderPage() {
                 type="button"
                 disabled={csvBusy || includedCount === 0}
                 onClick={() => void handleCommitCsv()}
-                className="min-h-[40px] px-4 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
               >
                 {csvBusy ? 'Saving…' : `Commit ${includedCount} selected rows`}
               </button>
