@@ -248,12 +248,31 @@ adminRouter.get('/cluster-risk', (_req: Request, res: Response) => {
     .sort((a, b) => a.holdersWithin10Km - b.holdersWithin10Km)
     .slice(0, 10);
 
+  // Unmet demand: requests that expired or matched no catalog part inside the network
+  const unmetDemand = db
+    .prepare(
+      `
+      SELECT part_query, COUNT(*) AS count, SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END) AS expired_count
+      FROM requests
+      WHERE status = 'expired' OR matched_part_id IS NULL
+      GROUP BY lower(trim(part_query))
+      ORDER BY count DESC
+      LIMIT 8
+    `
+    )
+    .all() as Array<{ part_query: string; count: number; expired_count: number }>;
+
   res.json({
     center,
     radiusKm: CLUSTER_RADIUS_KM,
     simulated: true,
     atRisk,
     singleSourceWatchlist,
+    unmetDemand: unmetDemand.map((u) => ({
+      partQuery: u.part_query,
+      requestCount: u.count,
+      expiredCount: u.expired_count,
+    })),
   });
 });
 

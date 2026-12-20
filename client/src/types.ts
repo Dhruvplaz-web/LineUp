@@ -318,4 +318,9 @@ export interface ClusterRiskResponse {
   simulated: boolean;
   atRisk: ClusterRiskItem[];
   singleSourceWatchlist: ClusterRiskItem[];
+  unmetDemand?: Array<{
+    partQuery: string;
+    requestCount: number;
+    expiredCount: number;
+  }>;
 }
