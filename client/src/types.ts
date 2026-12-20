@@ -103,6 +103,7 @@ export interface SearchResultItem {
   };
   distanceKm: number;
   etaMin: number;
+  sezWarning?: boolean;
   reasons: string[];
   simulated: boolean;
 }

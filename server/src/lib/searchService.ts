@@ -2,13 +2,14 @@ import { getDb } from '../db.js';
 import {
   RANKING_CONFIG,
   findMatches,
+  haversineKm,
   rank,
   type MatchCandidate,
   type RankableHolder,
   type ScoreBreakdown,
   type SwapSafety,
 } from '../matcher/index.js';
-import type { Estate, HolderType, PartFamily, StockCondition, StockSource, Urgency } from '../types.js';
+import { ESTATE_COORDS, type Estate, type HolderType, type PartFamily, type StockCondition, type StockSource, type Urgency } from '../types.js';
 
 interface JoinedStockRow {
   stock_id: string;
@@ -86,6 +87,7 @@ export interface SearchResultItem {
   scoreBreakdown?: ScoreBreakdown;
   distanceKm: number;
   etaMin: number;
+  sezWarning: boolean;
   reasons: string[];
   simulated: boolean;
 }
@@ -191,6 +193,7 @@ export function runSearchQuery(params: {
 
   const matchResult = findMatches(q, catalog);
   const userLocation = { lat, lng };
+  const userInsideMihan = haversineKm(userLocation, ESTATE_COORDS.MIHAN) <= 4;
   const nowMs = Date.now();
 
   const toSearchItems = (
@@ -232,6 +235,7 @@ export function runSearchQuery(params: {
         score: 0,
         distanceKm: 0,
         etaMin: 0,
+        sezWarning: m.candidate.estate === 'MIHAN' && !userInsideMihan,
         reasons: [],
         simulated: m.candidate.simulated,
       }));
@@ -247,6 +251,10 @@ export function runSearchQuery(params: {
 
     return ranked.map((r) => {
       const m = metaByStock.get(r.item.stockId)!;
+      const sezWarning = r.item.estate === 'MIHAN' && !userInsideMihan;
+      const reasons = sezWarning
+        ? [...r.reasons, 'MIHAN SEZ gate-exit clearance may add delay for non-SEZ delivery']
+        : r.reasons;
       return {
         stockId: r.item.stockId,
         holderId: r.item.holderId,
@@ -282,7 +290,8 @@ export function runSearchQuery(params: {
         scoreBreakdown: r.scoreBreakdown,
         distanceKm: r.distanceKm,
         etaMin: r.etaMin,
-        reasons: r.reasons,
+        sezWarning,
+        reasons,
         simulated: r.item.simulated,
       };
     });

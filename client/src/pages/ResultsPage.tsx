@@ -401,6 +401,41 @@ export function ResultsPage() {
                   </div>
                 )}
 
+                {/* Escalation ladder summary */}
+                <div className="bg-surface-elevated border border-border rounded-lg p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  {(() => {
+                    const exactNear = data.exact.filter((i) => i.distanceKm <= 5 && i.qty > 0).length;
+                    const eqCount = data.equivalents.filter((i) => i.qty > 0).length;
+                    const outerOrClosed = data.rescueRanked.filter(
+                      (i) => (i.distanceKm > 5 || i.holderType === 'closed_unit') && i.qty > 0
+                    ).length;
+                    const repairCount = data.rescueRanked.filter(
+                      (i) => i.holderType === 'repair_shop' && i.qty > 0
+                    ).length;
+                    const steps = [
+                      { label: '1. Exact ≤ 5 km', count: exactNear },
+                      { label: '2. Equivalent (verify)', count: eqCount },
+                      { label: '3. Outer / Closed unit', count: outerOrClosed },
+                      { label: '4. Repair shop', count: repairCount },
+                    ];
+                    return steps.map((s) => (
+                      <div
+                        key={s.label}
+                        className={`px-2.5 py-2 rounded border ${
+                          s.count > 0
+                            ? 'bg-green-50 border-green-200 text-green-950'
+                            : 'bg-surface border-border text-text-muted'
+                        }`}
+                      >
+                        <p className="font-semibold truncate">{s.label}</p>
+                        <p className="tabular-nums text-[11px]">
+                          {s.count > 0 ? `${s.count} option${s.count === 1 ? '' : 's'}` : 'None found'}
+                        </p>
+                      </div>
+                    ));
+                  })()}
+                </div>
+
                 <div className="space-y-3">
                   {data.rescueRanked.map((item, idx) => {
                     const isSelected = item.stockId === selectedStockId;
@@ -446,6 +481,12 @@ export function ResultsPage() {
                             Qty: {item.qty} {item.unit}
                           </span>
                           <FreshnessBadge item={item} />
+                          {item.sezWarning && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-red-200 bg-red-50 text-red-900 text-xs font-semibold">
+                              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                              SEZ gate exit
+                            </span>
+                          )}
                         </div>
 
                         <div className="text-xs text-text-muted flex flex-wrap items-center gap-2">
