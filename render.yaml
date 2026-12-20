@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: partrescue
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: DATABASE_PATH
+        value: ./server/data/partrescue.db
