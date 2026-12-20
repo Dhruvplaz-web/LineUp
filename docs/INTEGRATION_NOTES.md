@@ -64,4 +64,15 @@
   - `server/src/routes/search.ts`: trimmed whitespace-only explanations (`502`), bounded `swapChecks` (`max 10`, `label <= 120`, `detail <= 400`), rejected safety-override claims (`exact match`/`safe to fit without verification`) on non-exact matches and unsupported `ISO ####` claims (`502`).
   - Added regression tests to `matcher.test.ts` (`42/42`) and `search.test.ts` (`7/7`).
 - **Combined verification:** **`60/60` tests passing across 5 suites** (`matcher` 42, `db` 3, `search` 7, `admin` 4, `requests` 4) + clean server & client build.
-- **Still open / follow-ups:** Server-side re-derivation of `matchType`/`swapChecks` inside `POST /api/explain`, scoping `explainByStock` by query in `ResultsPage.tsx`, `human_confirmed` boolean on `stock`, `req_lat`/`req_lng` on `requests`, and `zod <4.6.6` advisory triage.
+- **Still open / follow-ups:** Server-side re-derivation of `matchType`/`swapChecks` inside `POST /api/explain`, scoping `explainByStock` by query in `ResultsPage.tsx`, and `zod <4.6.6` advisory triage.
+
+---
+
+## Integration Log — Member 3 Backend Merged (`2026-12-20`)
+- **Merged:** `origin/integration/m3-backend` (`1f5433b` by `Shreyash`, 8 commits; already includes `fix/m3-human-confirmed`) into `integration/local` — **zero Git conflicts**.
+- **Audited & adapted after merge:**
+  - `server/src/db.ts`: kept M3's `.immediate()` duplicate-target guard, `human_confirmed`, `req_lat`/`req_lng`, and `db.close()`-on-error alongside our `busy_timeout = 5000`, `CHECK` on `dispatch_terms`, and `INSERT OR IGNORE` half-seed recovery; removed redundant early `CREATE UNIQUE INDEX idx_targets_req_holder` and guarded `idx_requests_status_created` / `idx_targets_holder_status` behind column-existence checks so legacy migration tests pass cleanly.
+  - `server/src/lib/searchService.ts` + `client/src/pages/ResultsPage.tsx`: freshness status & `"Unverified import"` badge now use `human_confirmed` (so re-confirming an imported CSV row turns it `GREEN` on `/results` too, not just `/holder`, while preserving `source`).
+  - `client/src/types.ts`: added `humanConfirmed?: boolean` on `SearchResultItem` and `StockItem`.
+  - `client/src/pages/RequestPage.tsx`: dropped hardcoded `{ lat: 21.1, lng: 78.99 }` in `handleExpandWave()` so expansion uses server-stored `requests.req_lat`/`req_lng`.
+- **Combined verification:** **`110/110` tests passing across 7 Vitest suites** (`matcher` 42, `db` 3, `search` 7, `admin` 4, `stock-csv` 21, `stock` 8, `requests` 25) + clean server & client build (`README.md` updated).

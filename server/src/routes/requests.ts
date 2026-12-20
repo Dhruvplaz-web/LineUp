@@ -5,11 +5,13 @@ import { getDb } from '../db.js';
 import { runSearchQuery } from '../lib/searchService.js';
 import type { Estate, HolderType, RequestStatus, TargetStatus, Urgency } from '../types.js';
 
+const HINGNA = { lat: 21.1, lng: 78.99 };
+
 const createRequestSchema = z.object({
   query: z.string().trim().min(1, 'Part query is required').max(120),
   urgency: z.enum(['normal', 'line_down']).default('line_down'),
-  lat: z.coerce.number().min(-90).max(90).default(21.1),
-  lng: z.coerce.number().min(-180).max(180).default(78.99),
+  lat: z.coerce.number().min(-90).max(90).default(HINGNA.lat),
+  lng: z.coerce.number().min(-180).max(180).default(HINGNA.lng),
 });
 
 const respondSchema = z.object({
@@ -23,6 +25,8 @@ interface RequestRow {
   id: string;
   engineer_id: string;
   part_query: string;
+  req_lat: number | null;
+  req_lng: number | null;
   matched_part_id: string | null;
   urgency: Urgency;
   status: RequestStatus;
@@ -59,7 +63,7 @@ interface TargetJoinedRow {
   canonical_code: string | null;
 }
 
-function formatRequestResponse(requestId: string) {
+function formatRequestResponse(requestId: string, viewer: Request['personaId']) {
   const db = getDb();
   const reqRow = db
     .prepare(
@@ -93,8 +97,11 @@ function formatRequestResponse(requestId: string) {
     )
     .all(requestId) as TargetJoinedRow[];
 
+  // The demo identifies roles only. It cannot distinguish individual engineers.
+  const isRequestingEngineer = viewer === 'engineer' && reqRow.engineer_id === viewer;
   const targets = targetRows.map((t) => {
-    const isAccepted =
+    const revealPhone =
+      isRequestingEngineer &&
       reqRow.status === 'accepted' &&
       reqRow.accepted_holder_id === t.holder_id &&
       t.status === 'accepted';
@@ -115,9 +122,8 @@ function formatRequestResponse(requestId: string) {
       status: t.status,
       respondedAt: t.responded_at,
       etaMin: t.eta_min,
-      // Contact privacy: ONLY revealed after acceptance to the winning holder
-      contactHidden: !isAccepted,
-      contactPhone: isAccepted ? t.contact_phone : 'Hidden until accepted',
+      contactHidden: !revealPhone,
+      contactPhone: revealPhone ? t.contact_phone : 'Hidden until accepted',
     };
   });
 
@@ -225,10 +231,10 @@ requestsRouter.post('/requests', (req: Request, res: Response) => {
     db.prepare(
       `
       INSERT INTO requests (
-        id, engineer_id, part_query, matched_part_id, urgency, status, created_at, simulated
-      ) VALUES (?, ?, ?, ?, ?, 'open', ?, 1)
+        id, engineer_id, part_query, matched_part_id, urgency, req_lat, req_lng, status, created_at, simulated
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, 1)
     `
-    ).run(requestId, req.personaId, query, matchedPartId, urgency, nowIso);
+    ).run(requestId, req.personaId, query, matchedPartId, urgency, lat, lng, nowIso);
 
     const insertTarget = db.prepare(
       `
@@ -251,14 +257,19 @@ requestsRouter.post('/requests', (req: Request, res: Response) => {
 
   createTx();
 
-  res.status(201).json(formatRequestResponse(requestId));
+  res.status(201).json(formatRequestResponse(requestId, req.personaId));
 });
 
 requestsRouter.get('/requests', (req: Request, res: Response) => {
   const holderId = typeof req.query.holderId === 'string' ? req.query.holderId.trim() : '';
   const db = getDb();
 
-  if (holderId) {
+  // An empty or repeated inbox filter must never fall through to the full list.
+  if (req.query.holderId !== undefined) {
+    if (!holderId) {
+      res.json({ items: [] });
+      return;
+    }
     const rows = db
       .prepare(
         `
@@ -334,13 +345,13 @@ requestsRouter.get('/requests', (req: Request, res: Response) => {
     .all() as Array<{ id: string }>;
   res.json({
     requests: allIds
-      .map((row) => formatRequestResponse(row.id))
+      .map((row) => formatRequestResponse(row.id, req.personaId))
       .filter((item): item is NonNullable<typeof item> => item !== null),
   });
 });
 
 requestsRouter.get('/requests/:id', (req: Request, res: Response) => {
-  const payload = formatRequestResponse(String(req.params.id));
+  const payload = formatRequestResponse(String(req.params.id), req.personaId);
   if (!payload) {
     res.status(404).json({ error: 'Request not found' });
     return;
@@ -458,13 +469,65 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
     return;
   }
 
-  res.json(formatRequestResponse(requestId));
+  res.json(formatRequestResponse(requestId, req.personaId));
 });
 
 const expandSchema = z.object({
-  lat: z.coerce.number().min(-90).max(90).default(21.1),
-  lng: z.coerce.number().min(-180).max(180).default(78.99),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
 });
+
+function expandRequest(requestId: string, location: z.infer<typeof expandSchema>, viewer: Request['personaId']) {
+  const db = getDb();
+  // Serialize selection and insertion so concurrent waves cannot reuse targets or reopen a closed request.
+  return db.transaction(() => {
+    const request = db.prepare(`
+      SELECT part_query, urgency, status, req_lat, req_lng FROM requests WHERE id = ?
+    `).get(requestId) as Pick<RequestRow, 'part_query' | 'urgency' | 'status' | 'req_lat' | 'req_lng'> | undefined;
+
+    if (!request) return { status: 404, body: { error: 'Request not found' } };
+    if (request.status === 'accepted' || request.status === 'cancelled') {
+      return { status: 409, body: { error: `Cannot expand a ${request.status} request.` } };
+    }
+
+    const targets = db.prepare('SELECT holder_id FROM request_targets WHERE request_id = ?')
+      .all(requestId) as Array<{ holder_id: string }>;
+    const seen = new Set(targets.map((target) => target.holder_id));
+    // Legacy requests have NULL origins. Fall back to Hingna for each missing coordinate.
+    const search = runSearchQuery({
+      q: request.part_query,
+      lat: location.lat ?? request.req_lat ?? HINGNA.lat,
+      lng: location.lng ?? request.req_lng ?? HINGNA.lng,
+      urgency: request.urgency,
+    });
+    const nextHolders = search.rescueRanked.filter((item) => {
+      if (item.qty <= 0 || seen.has(item.holderId)) return false;
+      seen.add(item.holderId);
+      return true;
+    }).slice(0, 5);
+
+    if (!nextHolders.length) {
+      return { status: 404, body: { error: 'No additional unpinged holders match this part right now.' } };
+    }
+
+    const insertTarget = db.prepare(`
+      INSERT INTO request_targets (
+        id, request_id, holder_id, stock_id, status, eta_min, simulated
+      ) VALUES (?, ?, ?, ?, 'pinged', ?, 1)
+    `);
+    nextHolders.forEach((item, offset) => {
+      insertTarget.run(
+        `${requestId}-t${targets.length + offset + 1}`,
+        requestId,
+        item.holderId,
+        item.stockId,
+        item.etaMin
+      );
+    });
+    db.prepare("UPDATE requests SET status = 'open' WHERE id = ?").run(requestId);
+    return { status: 200, body: { ...formatRequestResponse(requestId, viewer), addedCount: nextHolders.length } };
+  }).immediate();
+}
 
 requestsRouter.post('/requests/:id/expand', (req: Request, res: Response) => {
   const parsed = expandSchema.safeParse(req.body ?? {});
@@ -473,78 +536,6 @@ requestsRouter.post('/requests/:id/expand', (req: Request, res: Response) => {
     return;
   }
 
-  const requestId = String(req.params.id);
-  const db = getDb();
-  const reqRow = db
-    .prepare('SELECT id, part_query, urgency, status FROM requests WHERE id = ?')
-    .get(requestId) as
-    | { id: string; part_query: string; urgency: Urgency; status: RequestStatus }
-    | undefined;
-
-  if (!reqRow) {
-    res.status(404).json({ error: 'Request not found' });
-    return;
-  }
-  if (reqRow.status === 'accepted' || reqRow.status === 'cancelled') {
-    res.status(409).json({ error: `Cannot expand a ${reqRow.status} request.` });
-    return;
-  }
-
-  const existingTargets = db
-    .prepare('SELECT holder_id FROM request_targets WHERE request_id = ?')
-    .all(requestId) as Array<{ holder_id: string }>;
-  const alreadyPinged = new Set(existingTargets.map((t) => t.holder_id));
-
-  const search = runSearchQuery({
-    q: reqRow.part_query,
-    lat: parsed.data.lat,
-    lng: parsed.data.lng,
-    urgency: reqRow.urgency,
-  });
-
-  const seenNew = new Set<string>();
-  const nextHolders = search.rescueRanked
-    .filter((item) => {
-      if (item.qty <= 0 || alreadyPinged.has(item.holderId) || seenNew.has(item.holderId)) {
-        return false;
-      }
-      seenNew.add(item.holderId);
-      return true;
-    })
-    .slice(0, 5);
-
-  if (nextHolders.length === 0) {
-    res.status(404).json({
-      error: 'No additional unpinged holders match this part right now.',
-    });
-    return;
-  }
-
-  const expandTx = db.transaction(() => {
-    const startIdx = existingTargets.length;
-    const insertTarget = db.prepare(
-      `
-      INSERT INTO request_targets (
-        id, request_id, holder_id, stock_id, status, eta_min, simulated
-      ) VALUES (?, ?, ?, ?, 'pinged', ?, 1)
-    `
-    );
-    nextHolders.forEach((item, offset) => {
-      insertTarget.run(
-        `${requestId}-t${startIdx + offset + 1}`,
-        requestId,
-        item.holderId,
-        item.stockId,
-        item.etaMin
-      );
-    });
-    db.prepare(`UPDATE requests SET status = 'open' WHERE id = ?`).run(requestId);
-  });
-
-  expandTx();
-
-  res.json({
-    ...formatRequestResponse(requestId),
-    addedCount: nextHolders.length,
-  });
+  const result = expandRequest(String(req.params.id), parsed.data, req.personaId);
+  res.status(result.status).json(result.body);
 });

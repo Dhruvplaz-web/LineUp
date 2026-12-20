@@ -22,8 +22,28 @@ import {
   type DispatchTerms,
   type HolderInboxItem,
   type HolderSummary,
-  type StockItem,
+  type StockItem as SharedStockItem,
 } from '../types';
+
+type StockItem = SharedStockItem & { humanConfirmed: boolean };
+
+const DAY_MS = 86_400_000;
+
+export function stockFreshness(item: StockItem, now: number) {
+  const age = now - Date.parse(item.lastConfirmedAt);
+  if (age > 30 * DAY_MS) return 'red';
+  if (!Number.isFinite(age) || age > 7 * DAY_MS || !item.humanConfirmed) return 'amber';
+  return 'green';
+}
+
+export function holderStockView(stock: StockItem[], onlyNeedsConfirm: boolean, now: number) {
+  const rows = stock.map((item) => ({ item, freshness: stockFreshness(item, now) }));
+  const pending = rows.filter((row) => row.freshness !== 'green');
+  return {
+    pendingCount: pending.length,
+    visibleStock: onlyNeedsConfirm && pending.length > 0 ? pending : rows,
+  };
+}
 
 const SAMPLE_MESSY_CSV = `Item Desc,Qty Avail,UOM,Cond
 SKF 6205 2RSH bearing,4 pcs,,New
@@ -387,17 +407,11 @@ export function HolderPage() {
 
   const activeHolder = holders.find((h) => h.id === selectedHolderId);
   const includedCount = csvRows.filter((r) => r.include).length;
-  const needsConfirmIds = new Set(
-    stock
-      .filter((s) => {
-        const ageDays = (Date.now() - Date.parse(s.lastConfirmedAt)) / (60_000 * 60 * 24);
-        return ageDays > 7 || s.source !== 'manual';
-      })
-      .map((s) => s.id)
-  );
-  const visibleStock = onlyNeedsConfirm
-    ? stock.filter((s) => needsConfirmIds.has(s.id))
-    : stock;
+  const { pendingCount, visibleStock } = holderStockView(stock, onlyNeedsConfirm, Date.now());
+
+  useEffect(() => {
+    if (pendingCount === 0) setOnlyNeedsConfirm(false);
+  }, [pendingCount]);
 
   return (
     <div className="space-y-6">
@@ -422,6 +436,7 @@ export function HolderPage() {
               setCsvPreview(null);
               setCsvRows([]);
               setCsvMessage(null);
+              setOnlyNeedsConfirm(false);
               setSelectedHolderId(e.target.value);
             }}
             className="min-h-[44px] px-3 py-2 rounded border border-border bg-surface text-sm font-medium text-text-primary max-w-[260px]"
@@ -874,7 +889,7 @@ export function HolderPage() {
             <h2 className="text-base font-bold">Surplus Stock ({stock.length})</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {needsConfirmIds.size > 0 && (
+            {pendingCount > 0 && (
               <button
                 type="button"
                 aria-pressed={onlyNeedsConfirm}
@@ -885,7 +900,7 @@ export function HolderPage() {
                     : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
                 }`}
               >
-                Needs confirm ({needsConfirmIds.size})
+                Needs confirm ({pendingCount})
               </button>
             )}
             <button
@@ -899,11 +914,11 @@ export function HolderPage() {
           </div>
         </div>
 
-        {needsConfirmIds.size > 0 && (
+        {pendingCount > 0 && (
           <div className="p-3 rounded border border-amber-300 bg-amber-50 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <AlertTriangle className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-              {needsConfirmIds.size} item{needsConfirmIds.size === 1 ? '' : 's'} older than 7 days or unverified import — re-confirm to keep search rankings GREEN.
+              {pendingCount} item{pendingCount === 1 ? '' : 's'} need{pendingCount === 1 ? 's' : ''} confirmation. Check imported stock and items last confirmed over 7 days ago.
             </span>
           </div>
         )}
@@ -923,11 +938,11 @@ export function HolderPage() {
           </div>
         ) : visibleStock.length === 0 ? (
           <p className="text-sm text-text-muted py-4 text-center">
-            {onlyNeedsConfirm ? 'All items are freshly confirmed!' : 'No surplus items listed yet.'}
+            No surplus items listed yet.
           </p>
         ) : (
           <div className="divide-y divide-border">
-            {visibleStock.map((item) => (
+            {visibleStock.map(({ item, freshness }) => (
               <div
                 key={item.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -936,7 +951,7 @@ export function HolderPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        needsConfirmIds.has(item.id) ? 'bg-accent' : 'bg-success'
+                        freshness === 'red' ? 'bg-danger' : freshness === 'amber' ? 'bg-accent' : 'bg-success'
                       }`}
                       aria-hidden="true"
                     />
@@ -946,8 +961,10 @@ export function HolderPage() {
                     <span className="text-sm font-semibold truncate">{item.rawName}</span>
                   </div>
                   <p className="text-xs text-text-muted tabular-nums">
-                    {item.qty} {item.unit} · {item.condition} · source: {item.source} · confirmed{' '}
+                    {item.qty} {item.unit} · {item.condition} · source: {item.source} ·{' '}
+                    {item.humanConfirmed ? 'confirmed' : 'imported'}{' '}
                     {formatAgo(item.lastConfirmedAt)}
+                    {freshness !== 'green' && ' · Needs confirmation'}
                   </p>
                 </div>
 

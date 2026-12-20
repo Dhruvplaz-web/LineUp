@@ -84,7 +84,7 @@ export function RequestPage() {
       const res = await apiFetch(`/api/requests/${encodeURIComponent(id)}/expand`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ lat: 21.1, lng: 78.99 }),
+        body: JSON.stringify({}),
       });
       const json = (await res.json()) as RequestResponse & { addedCount?: number; error?: string };
       if (!res.ok) {

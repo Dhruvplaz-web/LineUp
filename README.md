@@ -37,7 +37,7 @@ SQLite (better-sqlite3 · WAL mode · foreign_keys=ON · busy_timeout=5000)
 fnm use 22
 
 npm install
-npm test        # 60 passing tests across 5 Vitest suites
+npm test        # 110 passing tests across 7 Vitest suites
 npm run build   # tsc (server) + tsc -b && vite build (client)
 npm start       # http://localhost:3001
 ```

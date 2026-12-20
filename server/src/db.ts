@@ -13,7 +13,7 @@ export const DB_PATH = process.env.DATABASE_PATH
 
 let dbInstance: Database.Database | null = null;
 
-function createSchema(db: Database.Database): void {
+export function createSchema(db: Database.Database): void {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
@@ -54,6 +54,7 @@ function createSchema(db: Database.Database): void {
       surplus_only INTEGER NOT NULL DEFAULT 1,
       last_confirmed_at TEXT NOT NULL,
       source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'csv', 'register_photo')),
+      human_confirmed INTEGER NOT NULL DEFAULT 0,
       simulated INTEGER NOT NULL DEFAULT 1
     );
 
@@ -61,6 +62,8 @@ function createSchema(db: Database.Database): void {
       id TEXT PRIMARY KEY,
       engineer_id TEXT NOT NULL,
       part_query TEXT NOT NULL,
+      req_lat REAL,
+      req_lng REAL,
       matched_part_id TEXT REFERENCES parts(id) ON DELETE SET NULL,
       urgency TEXT NOT NULL CHECK (urgency IN ('normal', 'line_down')),
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'expired', 'cancelled')),
@@ -95,12 +98,19 @@ function createSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_stock_part ON stock(part_id);
     CREATE INDEX IF NOT EXISTS idx_targets_request ON request_targets(request_id);
     CREATE INDEX IF NOT EXISTS idx_targets_holder ON request_targets(holder_id);
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_targets_req_holder ON request_targets(request_id, holder_id);
-    CREATE INDEX IF NOT EXISTS idx_targets_holder_status ON request_targets(holder_id, status);
-    CREATE INDEX IF NOT EXISTS idx_requests_status_created ON requests(status, created_at);
   `);
 
   // Safe idempotent migration for pre-existing DB files
+  const stockCols = db.prepare('PRAGMA table_info(stock)').all() as Array<{ name: string }>;
+  if (!stockCols.some((column) => column.name === 'human_confirmed')) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE stock ADD COLUMN human_confirmed INTEGER NOT NULL DEFAULT 0;
+        UPDATE stock SET human_confirmed = 1 WHERE source = 'manual';
+      `);
+    })();
+  }
+
   const reqCols = db.prepare('PRAGMA table_info(requests)').all() as Array<{ name: string }>;
   const colNames = new Set(reqCols.map((c) => c.name));
   if (!colNames.has('dispatch_terms')) {
@@ -112,6 +122,32 @@ function createSchema(db: Database.Database): void {
   if (!colNames.has('pickup_code')) {
     db.exec('ALTER TABLE requests ADD COLUMN pickup_code TEXT');
   }
+  if (colNames.has('status') && colNames.has('created_at')) {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_requests_status_created ON requests(status, created_at)');
+  }
+  const targetCols = new Set(
+    (db.prepare('PRAGMA table_info(request_targets)').all() as Array<{ name: string }>).map((c) => c.name)
+  );
+  if (targetCols.has('holder_id') && targetCols.has('status')) {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_targets_holder_status ON request_targets(holder_id, status)');
+  }
+
+  db.transaction(() => {
+    if (!colNames.has('req_lat')) db.exec('ALTER TABLE requests ADD COLUMN req_lat REAL');
+    if (!colNames.has('req_lng')) db.exec('ALTER TABLE requests ADD COLUMN req_lng REAL');
+
+    const conflicts = db.prepare(`
+      SELECT request_id, holder_id, COUNT(*) AS target_count
+      FROM request_targets
+      GROUP BY request_id, holder_id
+      HAVING COUNT(*) > 1
+    `).all();
+    if (conflicts.length) {
+      throw new Error(`Duplicate request targets block idx_targets_req_holder. Review these records: ${JSON.stringify(conflicts)}`);
+    }
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_targets_req_holder
+             ON request_targets(request_id, holder_id)`);
+  }).immediate();
 }
 
 export function seedDatabase(db: Database.Database, forceReset = false): void {
@@ -179,10 +215,10 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
     const insertStock = db.prepare(`
       INSERT OR IGNORE INTO stock (
         id, holder_id, part_id, raw_name, qty, unit, condition,
-        surplus_only, last_confirmed_at, source, simulated
+        surplus_only, last_confirmed_at, source, human_confirmed, simulated
       ) VALUES (
         @id, @holder_id, @part_id, @raw_name, @qty, @unit, @condition,
-        @surplus_only, @last_confirmed_at, @source, @simulated
+        @surplus_only, @last_confirmed_at, @source, @human_confirmed, @simulated
       )
     `);
     for (const s of SEED_STOCK) {
@@ -198,6 +234,7 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
         surplus_only: s.surplus_only ? 1 : 0,
         last_confirmed_at: confirmedAt,
         source: s.source,
+        human_confirmed: s.source === 'manual' ? 1 : 0,
         simulated: s.simulated ? 1 : 0,
       });
     }
@@ -219,8 +256,14 @@ export function getDb(): Database.Database {
   }
 
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  dbInstance = new Database(DB_PATH);
-  createSchema(dbInstance);
-  seedDatabase(dbInstance, false);
+  const db = new Database(DB_PATH);
+  try {
+    createSchema(db);
+    seedDatabase(db, false);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  dbInstance = db;
   return dbInstance;
 }

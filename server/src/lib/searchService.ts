@@ -22,6 +22,7 @@ interface JoinedStockRow {
   surplus_only: number;
   last_confirmed_at: string;
   source: StockSource;
+  human_confirmed: number;
   stock_simulated: number;
   holder_name: string;
   holder_type: HolderType;
@@ -47,6 +48,7 @@ interface EnrichedCandidate extends MatchCandidate, RankableHolder {
   condition: StockCondition;
   surplusOnly: boolean;
   source: StockSource;
+  humanConfirmed: boolean;
   partName: string | null;
   specs: Record<string, string | number>;
   simulated: boolean;
@@ -75,6 +77,7 @@ export interface SearchResultItem {
   condition: StockCondition;
   surplusOnly: boolean;
   source: StockSource;
+  humanConfirmed: boolean;
   lastConfirmedAt: string;
   confirmedMinutesAgo: number;
   freshnessStatus: 'green' | 'amber' | 'red';
@@ -94,11 +97,11 @@ export interface SearchResultItem {
 
 function getFreshnessStatus(
   confirmedMinutesAgo: number,
-  source: StockSource
+  humanConfirmed: boolean
 ): 'green' | 'amber' | 'red' {
   const days = confirmedMinutesAgo / (60 * 24);
   if (days > 30) return 'red';
-  if (days > 7 || source !== 'manual') return 'amber';
+  if (days > 7 || !humanConfirmed) return 'amber';
   return 'green';
 }
 
@@ -134,6 +137,7 @@ export function runSearchQuery(params: {
         s.surplus_only,
         s.last_confirmed_at,
         s.source,
+        s.human_confirmed,
         s.simulated AS stock_simulated,
         h.name AS holder_name,
         h.type AS holder_type,
@@ -182,6 +186,7 @@ export function runSearchQuery(params: {
       surplusOnly: Boolean(r.surplus_only),
       lastConfirmedAt: r.last_confirmed_at,
       source: r.source,
+      humanConfirmed: Boolean(r.human_confirmed),
       rawName: r.raw_name,
       canonicalCode: r.canonical_code,
       family: r.family ?? 'other',
@@ -224,6 +229,7 @@ export function runSearchQuery(params: {
         condition: m.candidate.condition,
         surplusOnly: m.candidate.surplusOnly,
         source: m.candidate.source,
+        humanConfirmed: m.candidate.humanConfirmed,
         lastConfirmedAt: m.candidate.lastConfirmedAt,
         confirmedMinutesAgo: 0,
         freshnessStatus: 'amber',
@@ -278,9 +284,10 @@ export function runSearchQuery(params: {
         condition: r.item.condition,
         surplusOnly: r.item.surplusOnly,
         source: r.item.source,
+        humanConfirmed: r.item.humanConfirmed,
         lastConfirmedAt: r.item.lastConfirmedAt,
         confirmedMinutesAgo: r.confirmedMinutesAgo,
-        freshnessStatus: getFreshnessStatus(r.confirmedMinutesAgo, r.item.source),
+        freshnessStatus: getFreshnessStatus(r.confirmedMinutesAgo, r.item.humanConfirmed),
         matchType: m.matchType,
         matchLabel: getMatchLabel(m.matchType, m.swapSafety),
         confidence: m.confidence,

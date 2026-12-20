@@ -53,7 +53,7 @@ function FreshnessBadge({ item }: { item: SearchResultItem }) {
       ? formatConfirmedText(item.confirmedMinutesAgo)
       : item.freshnessStatus === 'red'
         ? `Stale · ${formatConfirmedText(item.confirmedMinutesAgo)}`
-        : `${item.source !== 'manual' ? 'Unverified import · ' : ''}${formatConfirmedText(item.confirmedMinutesAgo)}`;
+        : `${item.humanConfirmed === false ? 'Unverified import · ' : ''}${formatConfirmedText(item.confirmedMinutesAgo)}`;
 
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs font-medium ${styles}`}>

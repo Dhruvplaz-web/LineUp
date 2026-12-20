@@ -85,6 +85,7 @@ export interface SearchResultItem {
   condition: 'new' | 'used' | 'refurbished';
   surplusOnly: boolean;
   source: 'manual' | 'csv' | 'register_photo';
+  humanConfirmed?: boolean;
   lastConfirmedAt: string;
   confirmedMinutesAgo: number;
   freshnessStatus: 'green' | 'amber' | 'red';
@@ -235,6 +236,7 @@ export interface StockItem {
   surplusOnly: boolean;
   lastConfirmedAt: string;
   source: 'manual' | 'csv' | 'register_photo';
+  humanConfirmed?: boolean;
   simulated: boolean;
   canonicalCode: string | null;
   partName: string | null;
