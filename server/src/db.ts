@@ -61,6 +61,8 @@ export function createSchema(db: Database.Database): void {
       id TEXT PRIMARY KEY,
       engineer_id TEXT NOT NULL,
       part_query TEXT NOT NULL,
+      req_lat REAL,
+      req_lng REAL,
       matched_part_id TEXT REFERENCES parts(id) ON DELETE SET NULL,
       urgency TEXT NOT NULL CHECK (urgency IN ('normal', 'line_down')),
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'expired', 'cancelled')),
@@ -119,6 +121,23 @@ export function createSchema(db: Database.Database): void {
   if (!colNames.has('pickup_code')) {
     db.exec('ALTER TABLE requests ADD COLUMN pickup_code TEXT');
   }
+
+  db.transaction(() => {
+    if (!colNames.has('req_lat')) db.exec('ALTER TABLE requests ADD COLUMN req_lat REAL');
+    if (!colNames.has('req_lng')) db.exec('ALTER TABLE requests ADD COLUMN req_lng REAL');
+
+    const conflicts = db.prepare(`
+      SELECT request_id, holder_id, COUNT(*) AS target_count
+      FROM request_targets
+      GROUP BY request_id, holder_id
+      HAVING COUNT(*) > 1
+    `).all();
+    if (conflicts.length) {
+      throw new Error(`Duplicate request targets block idx_targets_req_holder. Review these records: ${JSON.stringify(conflicts)}`);
+    }
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_targets_req_holder
+             ON request_targets(request_id, holder_id)`);
+  }).immediate();
 }
 
 export function seedDatabase(db: Database.Database, forceReset = false): void {
@@ -217,8 +236,14 @@ export function getDb(): Database.Database {
   }
 
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  dbInstance = new Database(DB_PATH);
-  createSchema(dbInstance);
-  seedDatabase(dbInstance, false);
+  const db = new Database(DB_PATH);
+  try {
+    createSchema(db);
+    seedDatabase(db, false);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  dbInstance = db;
   return dbInstance;
 }
