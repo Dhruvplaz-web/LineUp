@@ -71,7 +71,7 @@ function evaluateBearingSwapSafety(
     checks.push({
       label: `Clearance difference (${wanted.clearance} vs ${candidate.clearance})`,
       detail:
-        'C3 clearance allows more thermal expansion and tighter interference fits than normal (C0). Confirm shaft/housing fit and operating temperature.',
+        'C3 clearance allows more thermal expansion and tighter interference fits than normal (C0/CN) under ISO 5753-1 (6205: 13–28 µm vs 5–20 µm). Never fit normal clearance in a hot motor specified for C3 — risk of seizure.',
     });
   }
 

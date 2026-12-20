@@ -70,6 +70,19 @@ describe('normalize', () => {
     expect(normalize('Lovejoy spider L-095 PU')).toBe('COUPLING-L095');
   });
 
+  it('normalizes cross-brand bearing seal suffixes (FAG, NSK, NTN, Timken) and Devanagari/Indic terms', () => {
+    expect(normalize('FAG 6205-2RSR')).toBe('6205-2RS');
+    expect(normalize('FAG 6205-2ZR')).toBe('6205-ZZ');
+    expect(normalize('NSK 6205DDU')).toBe('6205-2RS');
+    expect(normalize('NTN 6205LLU')).toBe('6205-2RS');
+    expect(normalize('NTN 6205LLB')).toBe('6205-2RS');
+    expect(normalize('Timken 6205-PP')).toBe('6205-2RS');
+    expect(normalize('Koyo 6205 2RS C3')).toBe('6205-2RS-C3');
+    expect(normalize('६२०५ 2rs बेयरिंग')).toBe('6205-2RS');
+    expect(normalize('पट्टा A ४२')).toBe('V-BELT-A42');
+    expect(normalize('patta A42')).toBe('V-BELT-A42');
+  });
+
   it('strips punctuation and spaces on unrecognized free text', () => {
     expect(normalize('  Custom Flange!  ')).toBe('customflange');
     expect(normalize('')).toBe('');
