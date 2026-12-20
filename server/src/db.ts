@@ -13,7 +13,7 @@ export const DB_PATH = process.env.DATABASE_PATH
 
 let dbInstance: Database.Database | null = null;
 
-function createSchema(db: Database.Database): void {
+export function createSchema(db: Database.Database): void {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
@@ -53,6 +53,7 @@ function createSchema(db: Database.Database): void {
       surplus_only INTEGER NOT NULL DEFAULT 1,
       last_confirmed_at TEXT NOT NULL,
       source TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'csv', 'register_photo')),
+      human_confirmed INTEGER NOT NULL DEFAULT 0,
       simulated INTEGER NOT NULL DEFAULT 1
     );
 
@@ -97,6 +98,16 @@ function createSchema(db: Database.Database): void {
   `);
 
   // Safe idempotent migration for pre-existing DB files
+  const stockCols = db.prepare('PRAGMA table_info(stock)').all() as Array<{ name: string }>;
+  if (!stockCols.some((column) => column.name === 'human_confirmed')) {
+    db.transaction(() => {
+      db.exec(`
+        ALTER TABLE stock ADD COLUMN human_confirmed INTEGER NOT NULL DEFAULT 0;
+        UPDATE stock SET human_confirmed = 1 WHERE source = 'manual';
+      `);
+    })();
+  }
+
   const reqCols = db.prepare('PRAGMA table_info(requests)').all() as Array<{ name: string }>;
   const colNames = new Set(reqCols.map((c) => c.name));
   if (!colNames.has('dispatch_terms')) {
@@ -165,10 +176,10 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
     const insertStock = db.prepare(`
       INSERT INTO stock (
         id, holder_id, part_id, raw_name, qty, unit, condition,
-        surplus_only, last_confirmed_at, source, simulated
+        surplus_only, last_confirmed_at, source, human_confirmed, simulated
       ) VALUES (
         @id, @holder_id, @part_id, @raw_name, @qty, @unit, @condition,
-        @surplus_only, @last_confirmed_at, @source, @simulated
+        @surplus_only, @last_confirmed_at, @source, @human_confirmed, @simulated
       )
     `);
     for (const s of SEED_STOCK) {
@@ -184,6 +195,7 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
         surplus_only: s.surplus_only ? 1 : 0,
         last_confirmed_at: confirmedAt,
         source: s.source,
+        human_confirmed: s.source === 'manual' ? 1 : 0,
         simulated: s.simulated ? 1 : 0,
       });
     }
