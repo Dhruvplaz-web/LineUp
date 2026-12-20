@@ -66,22 +66,25 @@ function FreshnessBadge({ item }: { item: SearchResultItem }) {
 function MatchBadge({ item }: { item: SearchResultItem }) {
   if (item.matchType === 'exact') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-200 shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300 shrink-0">
+        <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />
         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-        Exact
+        Exact · Drop-in
       </span>
     );
   }
   if (item.swapSafety?.safe === true) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-blue-50 text-blue-900 border border-blue-200 shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300 shrink-0">
+        <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />
         <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
         Safe equivalent
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shrink-0">
+    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shrink-0">
+      <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
       <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
       Verify before swapping
     </span>
@@ -616,11 +619,17 @@ export function ResultsPage() {
           {data.similar.length > 0 && (
             <section className="bg-surface-elevated border border-border rounded-lg p-4 space-y-3 mt-4">
               <div>
-                <h2 className="text-sm font-bold text-text-primary">
-                  Similar sizes — not a match, for reference only
-                </h2>
-                <p className="text-xs text-text-muted">
-                  Different dimensions or specs. These are never ranked as rescue options.
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-red-50 text-red-900 border border-red-200">
+                    <span className="w-2 h-2 rounded-full bg-danger shrink-0" aria-hidden="true" />
+                    Not compatible
+                  </span>
+                  <h2 className="text-sm font-bold text-text-primary">
+                    Similar sizes — reference only
+                  </h2>
+                </div>
+                <p className="text-xs text-text-muted mt-1">
+                  Different dimensions or specs (RED fitment). Never ranked as rescue options.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
