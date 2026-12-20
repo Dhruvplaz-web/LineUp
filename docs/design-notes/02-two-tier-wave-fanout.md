@@ -1,0 +1,3 @@
+# Design Note 02 — Two-Tier Expanding Wave Fan-Out (`Top 3 → Next 5`)
+
+Drawing on the Junction 2027 council memo (`S028`), `Purzaping`'s radius expansion (`S040`), and `AAA` roadside tiered escalation (`S143`), a single static batch of 3 holders leaves engineers stuck when all 3 decline or stall. `POST /api/requests/:id/expand` atomically adds up to **5 additional distinct in-stock holders** who have not yet been pinged on that request, keeping the original `created_at` clock intact so **minutes to first quote** stays honest. Available whenever a request is `open` or `expired` (never after `accepted`). Zero new dependencies.

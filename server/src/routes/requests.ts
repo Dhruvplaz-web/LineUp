@@ -456,3 +456,91 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
 
   res.json(formatRequestResponse(requestId));
 });
+
+const expandSchema = z.object({
+  lat: z.coerce.number().min(-90).max(90).default(21.1),
+  lng: z.coerce.number().min(-180).max(180).default(78.99),
+});
+
+requestsRouter.post('/requests/:id/expand', (req: Request, res: Response) => {
+  const parsed = expandSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid location payload' });
+    return;
+  }
+
+  const requestId = String(req.params.id);
+  const db = getDb();
+  const reqRow = db
+    .prepare('SELECT id, part_query, urgency, status FROM requests WHERE id = ?')
+    .get(requestId) as
+    | { id: string; part_query: string; urgency: Urgency; status: RequestStatus }
+    | undefined;
+
+  if (!reqRow) {
+    res.status(404).json({ error: 'Request not found' });
+    return;
+  }
+  if (reqRow.status === 'accepted' || reqRow.status === 'cancelled') {
+    res.status(409).json({ error: `Cannot expand a ${reqRow.status} request.` });
+    return;
+  }
+
+  const existingTargets = db
+    .prepare('SELECT holder_id FROM request_targets WHERE request_id = ?')
+    .all(requestId) as Array<{ holder_id: string }>;
+  const alreadyPinged = new Set(existingTargets.map((t) => t.holder_id));
+
+  const search = runSearchQuery({
+    q: reqRow.part_query,
+    lat: parsed.data.lat,
+    lng: parsed.data.lng,
+    urgency: reqRow.urgency,
+  });
+
+  const seenNew = new Set<string>();
+  const nextHolders = search.rescueRanked
+    .filter((item) => {
+      if (item.qty <= 0 || alreadyPinged.has(item.holderId) || seenNew.has(item.holderId)) {
+        return false;
+      }
+      seenNew.add(item.holderId);
+      return true;
+    })
+    .slice(0, 5);
+
+  if (nextHolders.length === 0) {
+    res.status(404).json({
+      error: 'No additional unpinged holders match this part right now.',
+    });
+    return;
+  }
+
+  const expandTx = db.transaction(() => {
+    const startIdx = existingTargets.length;
+    const insertTarget = db.prepare(
+      `
+      INSERT INTO request_targets (
+        id, request_id, holder_id, stock_id, status, eta_min, simulated
+      ) VALUES (?, ?, ?, ?, 'pinged', ?, 1)
+    `
+    );
+    nextHolders.forEach((item, offset) => {
+      insertTarget.run(
+        `${requestId}-t${startIdx + offset + 1}`,
+        requestId,
+        item.holderId,
+        item.stockId,
+        item.etaMin
+      );
+    });
+    db.prepare(`UPDATE requests SET status = 'open' WHERE id = ?`).run(requestId);
+  });
+
+  expandTx();
+
+  res.json({
+    ...formatRequestResponse(requestId),
+    addedCount: nextHolders.length,
+  });
+});

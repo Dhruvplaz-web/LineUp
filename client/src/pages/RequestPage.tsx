@@ -72,6 +72,32 @@ export function RequestPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [showGatePass, setShowGatePass] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
+  const [expanding, setExpanding] = useState(false);
+  const [expandMessage, setExpandMessage] = useState<string | null>(null);
+
+  async function handleExpandWave() {
+    if (!id || expanding) return;
+    setExpanding(true);
+    setExpandMessage(null);
+    try {
+      const res = await apiFetch(`/api/requests/${encodeURIComponent(id)}/expand`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lat: 21.1, lng: 78.99 }),
+      });
+      const json = (await res.json()) as RequestResponse & { addedCount?: number; error?: string };
+      if (!res.ok) {
+        setExpandMessage(json.error ?? 'Could not expand wave.');
+        return;
+      }
+      setReqData(json);
+      setExpandMessage(`Expanded wave: pinged ${json.addedCount ?? 'more'} additional distinct holder(s).`);
+    } catch (err) {
+      setExpandMessage((err as Error).message || 'Could not expand wave.');
+    } finally {
+      setExpanding(false);
+    }
+  }
 
   useEffect(() => {
     if (!showGatePass) return;
@@ -302,29 +328,55 @@ export function RequestPage() {
         })()}
 
         {reqData.status === 'open' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted pt-1 border-t border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted pt-2 border-t border-border">
             <span>Auto-refreshing every 3 seconds… first holder to accept wins.</span>
-            <Link
-              to="/holder"
-              className="font-semibold text-accent hover:underline"
-            >
-              Open Holder inbox to reply →
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={expanding}
+                onClick={() => void handleExpandWave()}
+                className="min-h-[44px] px-3 rounded border border-accent text-accent font-semibold hover:bg-amber-50 disabled:opacity-50 cursor-pointer"
+              >
+                {expanding ? 'Expanding…' : 'Ping next 5 holders'}
+              </button>
+              <Link
+                to="/holder"
+                className="min-h-[44px] inline-flex items-center font-semibold text-accent hover:underline"
+              >
+                Open Holder inbox →
+              </Link>
+            </div>
           </div>
         )}
 
         {reqData.status === 'expired' && (
           <div className="p-4 rounded border border-red-200 bg-red-50 text-red-900 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span>
-              All pinged holders declined this request. Try searching again to reach other nearby units or equivalents.
+              All pinged holders declined this request. Expand the wave to ping the next nearby units, or broaden your search.
             </span>
-            <Link
-              to={`/results?${new URLSearchParams({ q: reqData.partQuery, estate: 'Hingna', urgency: reqData.urgency }).toString()}`}
-              className="inline-flex items-center justify-center min-h-[40px] px-3 rounded bg-text-primary text-surface-elevated text-xs font-semibold shrink-0"
-            >
-              Search again
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={expanding}
+                onClick={() => void handleExpandWave()}
+                className="inline-flex items-center justify-center min-h-[44px] px-3 rounded bg-accent text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {expanding ? 'Expanding…' : 'Expand wave (+5)'}
+              </button>
+              <Link
+                to={`/results?${new URLSearchParams({ q: reqData.partQuery, estate: 'Hingna', urgency: reqData.urgency }).toString()}`}
+                className="inline-flex items-center justify-center min-h-[44px] px-3 rounded bg-text-primary text-surface-elevated text-xs font-semibold"
+              >
+                Search again
+              </Link>
+            </div>
           </div>
+        )}
+
+        {expandMessage && (
+          <p role="status" className="text-xs font-medium text-text-primary bg-surface border border-border rounded px-3 py-2">
+            {expandMessage}
+          </p>
         )}
       </section>
 
