@@ -16,6 +16,7 @@ beforeAll(async () => {
   const { getDb } = await import('../db.js');
   const { searchRouter } = await import('./search.js');
   const { requestsRouter } = await import('./requests.js');
+  const { adminRouter } = await import('./admin.js');
 
   getDb();
   const app = express();
@@ -26,6 +27,7 @@ beforeAll(async () => {
   });
   app.use('/api', searchRouter);
   app.use('/api', requestsRouter);
+  app.use('/api', adminRouter);
 
   server = app.listen(0);
   await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -111,12 +113,14 @@ describe('search & request lifecycle', () => {
       status: string;
       dispatchTerms: string;
       gatePassId: string;
+      pickupCode: string;
       firstQuoteAt: string | null;
       targets: Array<{ holderId: string; status: string; contactHidden: boolean; contactPhone: string }>;
     };
     expect(accepted.status).toBe('accepted');
     expect(accepted.dispatchTerms).toBe('loan_48h');
     expect(accepted.gatePassId).toMatch(/^GP-[0-9A-F]{5}$/);
+    expect(accepted.pickupCode).toMatch(/^PK-[0-9A-F]{4}$/);
     expect(accepted.firstQuoteAt).toBeTruthy();
 
     const winRow = accepted.targets.find((t) => t.holderId === winner.holderId)!;
@@ -163,5 +167,74 @@ describe('search & request lifecycle', () => {
       expect(body.firstQuoteAt).toBeTruthy();
     }
     expect(lastStatus).toBe('expired');
+  });
+
+  it('locks the 90-second Hingna demo scenario, expand wave, and admin impact update', async () => {
+    const searchRes = await fetch(`${baseUrl}/api/search?q=6205+2rs+bearing&lat=21.1&lng=78.99&urgency=line_down`);
+    expect(searchRes.status).toBe(200);
+    const search = (await searchRes.json()) as {
+      exact: Array<{ holderId: string; distanceKm: number; holderType: string }>;
+      equivalents: Array<{ holderId: string; distanceKm: number; canonicalCode: string; swapSafety?: { safe: boolean | 'verify' } }>;
+    };
+    expect(search.exact.every((e) => e.distanceKm > 5)).toBe(true);
+    const h01 = search.equivalents.find((e) => e.holderId === 'h-01' && e.canonicalCode === '6205-ZZ');
+    expect(h01).toBeDefined();
+    expect(h01!.distanceKm).toBeCloseTo(2.97, 1);
+    expect(h01!.swapSafety?.safe).toBe('verify');
+    const h10 = search.exact.find((e) => e.holderId === 'h-10' && e.holderType === 'closed_unit');
+    expect(h10).toBeDefined();
+    expect(h10!.distanceKm).toBeCloseTo(8.97, 1);
+
+    // Check expand wave on a new request after all 3 decline
+    const reqRes = await fetch(`${baseUrl}/api/requests`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '6205 2rs bearing', urgency: 'line_down', lat: 21.1, lng: 78.99 }),
+    });
+    const created = (await reqRes.json()) as { id: string; targets: Array<{ holderId: string }> };
+    const initialIds = new Set(created.targets.map((t) => t.holderId));
+    for (const t of created.targets) {
+      await fetch(`${baseUrl}/api/requests/${created.id}/respond`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ holderId: t.holderId, action: 'decline' }),
+      });
+    }
+
+    const expandRes = await fetch(`${baseUrl}/api/requests/${created.id}/expand`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lat: 21.1, lng: 78.99 }),
+    });
+    expect(expandRes.status).toBe(200);
+    const expanded = (await expandRes.json()) as {
+      status: string;
+      addedCount: number;
+      targets: Array<{ holderId: string; status: string }>;
+    };
+    expect(expanded.status).toBe('open');
+    expect(expanded.addedCount).toBeGreaterThanOrEqual(1);
+    const addedTargets = expanded.targets.filter((t) => !initialIds.has(t.holderId));
+    expect(addedTargets.length).toBe(expanded.addedCount);
+    expect(addedTargets.every((t) => t.status === 'pinged')).toBe(true);
+
+    // Check Admin impact and unmet demand endpoints reflect live activity
+    const impactRes = await fetch(`${baseUrl}/api/impact`);
+    expect(impactRes.status).toBe(200);
+    const impact = (await impactRes.json()) as {
+      simulated: boolean;
+      counts: { acceptedRequests: number };
+      metrics: { avgMinutesToFirstQuote: number | null; downtimeHoursSaved: number };
+    };
+    expect(impact.simulated).toBe(true);
+    expect(impact.counts.acceptedRequests).toBeGreaterThanOrEqual(1);
+    expect(impact.metrics.avgMinutesToFirstQuote).not.toBeNull();
+    expect(impact.metrics.downtimeHoursSaved).toBeGreaterThan(0);
+
+    const riskRes = await fetch(`${baseUrl}/api/cluster-risk`);
+    expect(riskRes.status).toBe(200);
+    const risk = (await riskRes.json()) as { simulated: boolean; unmetDemand?: Array<{ partQuery: string }> };
+    expect(risk.simulated).toBe(true);
+    expect(Array.isArray(risk.unmetDemand)).toBe(true);
   });
 });
