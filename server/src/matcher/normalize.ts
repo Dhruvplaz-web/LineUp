@@ -28,7 +28,7 @@ const DEVANAGARI_DIGITS: Record<string, string> = {
 
 const INDIC_TERM_MAP: Array<[RegExp, string]> = [
   [/बेयरिंग|बेरिंग|बैरींग/g, ' bearing '],
-  [/पट्टा|पट्टे|बेल्ट/g, ' vbelt '],
+  [/पट्टा|पट्टे|पटटा|बेल्ट/g, ' vbelt '],
   [/वाल्व|वॉल्व/g, ' valve '],
   [/सेंसर|सेन्सर/g, ' sensor '],
   [/मोटर/g, ' motor '],
@@ -109,6 +109,8 @@ export function parseBearing(code: string): ParsedBearing | null {
   if (!code || !code.trim()) return null;
 
   const tokens = cleanTokens(code);
+  // Explicit belt terminology must not be overridden by a bearing-shaped number.
+  if (tokens.some((token) => ['vbelt', 'belt', 'section'].includes(token))) return null;
   const compact = tokens.join('');
 
   // Match 60xx, 62xx, or 63xx base code with optional attached seal/clearance suffixes
