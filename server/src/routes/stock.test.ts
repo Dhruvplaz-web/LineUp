@@ -18,8 +18,15 @@ beforeAll(async () => {
   process.env.DATABASE_PATH = path.join(tmpDir, 'stock.db');
   const { getDb } = await import('../db.js');
   const { stockRouter } = await import('./stock.js');
+  const { searchRouter } = await import('./search.js');
+  const { requestsRouter } = await import('./requests.js');
   db = getDb();
-  const app = express().use(express.json()).use('/api', stockRouter);
+  const app = express().use(express.json());
+  app.use((req, _res, next) => {
+    req.personaId = req.header('X-Persona-Id') === 'holder' ? 'holder' : 'engineer';
+    next();
+  });
+  app.use('/api', stockRouter, searchRouter, requestsRouter);
   server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const addr = server.address();
@@ -38,7 +45,10 @@ afterAll(async () => {
 async function post(route: string, body: unknown, status = 200) {
   const response = await fetch(baseUrl + route, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      'X-Persona-Id': route === '/requests' ? 'engineer' : 'holder',
+    },
     body: JSON.stringify(body),
   });
   expect(response.status).toBe(status);
@@ -61,6 +71,38 @@ async function importCsv(): Promise<Item> {
   expect(result.insertedCount).toBe(1);
   return (await stock('h-01')).find((item) => item.id === result.insertedIds[0])!;
 }
+
+describe('Inventory and search integration', () => {
+  it('never maps a belt description with a bearing-shaped number to a bearing', async () => {
+    const preview = await post('/holders/h-01/stock/upload', { csv: 'Item Desc,Qty\n6204 पटटा,2' });
+    expect(preview.rows).toHaveLength(1);
+    expect(preview.rows[0]).toMatchObject({ matchKind: 'unmatched', canonicalCode: null, part_id: null });
+  });
+
+  it('preserves seal and clearance from CSV through search and request routing', async () => {
+    const upload = '/holders/h-01/stock/upload';
+    const { rows } = await post(upload, { csv: 'Item Desc,Qty\nNSK 6205DDU C3,4 pcs' });
+    expect(rows[0]).toMatchObject({ canonicalCode: '6205-2RS-C3', matchKind: 'exact' });
+    const { insertedIds: [id] } = await post(upload + '/commit', { rows }, 201);
+    const { item } = await post(`/stock/${id}/confirm`, {});
+    expect(item).toMatchObject({ humanConfirmed: true, source: 'csv', canonicalCode: '6205-2RS-C3' });
+
+    const response = await fetch(baseUrl + '/search?q=6205-2RS-C3&lat=21.12&lng=79.009&urgency=line_down');
+    expect(response.status).toBe(200);
+    const search = await response.json();
+    expect(search.exact).toContainEqual(expect.objectContaining({
+      stockId: id, lastConfirmedAt: item.lastConfirmedAt, source: 'csv',
+      canonicalCode: item.canonicalCode, contactHidden: true,
+    }));
+    const request = await post('/requests', {
+      query: search.query, urgency: search.urgency, ...search.location,
+    }, 201);
+    const targets = request.targets.filter((target: { holderId: string }) => target.holderId === 'h-01');
+    expect(targets).toMatchObject([{
+      stockId: id, canonicalCode: item.canonicalCode, contactPhone: 'Hidden until accepted',
+    }]);
+  });
+});
 
 describe('Holder stock confirmation', () => {
   it('creates manual stock as confirmed and preserves manual defaults on reload', async () => {
