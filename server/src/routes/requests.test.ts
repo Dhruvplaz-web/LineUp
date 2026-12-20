@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import express from 'express';
+import Database from 'better-sqlite3';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +9,7 @@ import path from 'node:path';
 let tmpDir = '';
 let server: http.Server;
 let baseUrl = '';
+let db: Database.Database;
 
 beforeAll(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'partrescue-test-'));
@@ -18,7 +20,7 @@ beforeAll(async () => {
   const { requestsRouter } = await import('./requests.js');
   const { adminRouter } = await import('./admin.js');
 
-  getDb();
+  db = getDb();
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -236,5 +238,155 @@ describe('search & request lifecycle', () => {
     const risk = (await riskRes.json()) as { simulated: boolean; unmetDemand?: Array<{ partQuery: string }> };
     expect(risk.simulated).toBe(true);
     expect(Array.isArray(risk.unmetDemand)).toBe(true);
+  });
+});
+
+describe('request expansion', () => {
+  const butibori = { lat: 20.92, lng: 78.95 };
+  const hingna = { lat: 21.1, lng: 78.99 };
+  type Target = { holderId: string; etaMin: number; status: string };
+  type Wave = { id: string; targets: Target[]; addedCount: number };
+
+  async function post(route: string, status: number, body?: object) {
+    const response = await fetch(baseUrl + '/api/requests' + route, {
+      method: 'POST',
+      ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    expect(response.status).toBe(status);
+    return response.json();
+  }
+
+  function create(): Promise<Wave> {
+    return post('', 201, { query: '6205 2rs bearing', urgency: 'line_down', ...butibori });
+  }
+
+  function origin(id: string) {
+    return db.prepare('SELECT req_lat, req_lng FROM requests WHERE id = ?').get(id);
+  }
+
+  const summary = ({ holderId, etaMin }: Target) => ({ holderId, etaMin });
+
+  async function expectedWave(request: Wave, location: typeof butibori) {
+    const response = await fetch(`${baseUrl}/api/search?q=6205+2rs+bearing&urgency=line_down&lat=${location.lat}&lng=${location.lng}`);
+    expect(response.status).toBe(200);
+    const { rescueRanked } = await response.json() as { rescueRanked: Target[] };
+    const contacted = new Set(request.targets.map((target) => target.holderId));
+    return rescueRanked.filter((row) => !contacted.has(row.holderId)).slice(0, 5).map(summary);
+  }
+
+  function additions(initial: Wave, expanded: Wave) {
+    const contacted = new Set(initial.targets.map((target) => target.holderId));
+    return expanded.targets.filter((row) => !contacted.has(row.holderId)).map(summary);
+  }
+
+  it('uses the stored Butibori origin instead of Hingna for a bodyless expansion', async () => {
+    const request = await create();
+    expect(origin(request.id)).toEqual({ req_lat: butibori.lat, req_lng: butibori.lng });
+    const expected = await expectedWave(request, butibori);
+    expect(expected).not.toEqual(await expectedWave(request, hingna));
+    const expanded = await post(`/${request.id}/expand`, 200);
+    expect(additions(request, expanded)).toEqual(expected);
+  });
+
+  it.each([
+    [hingna, hingna],
+    [{ lat: 0 }, { lat: 0, lng: butibori.lng }],
+    [{ lng: 0 }, { lat: butibori.lat, lng: 0 }],
+  ])('honors an explicit override %j without changing the origin', async (override, expected) => {
+    const request = await create();
+    const expanded = await post(`/${request.id}/expand`, 200, override);
+    expect(additions(request, expanded)).toEqual(await expectedWave(request, expected));
+    expect(origin(request.id)).toEqual({ req_lat: butibori.lat, req_lng: butibori.lng });
+  });
+
+  it('falls back to Hingna for legacy requests without coordinates', async () => {
+    const request = await create();
+    db.prepare('UPDATE requests SET req_lat = NULL, req_lng = NULL WHERE id = ?').run(request.id);
+    const expanded = await post(`/${request.id}/expand`, 200, {});
+    expect(additions(request, expanded)).toEqual(await expectedWave(request, hingna));
+  });
+
+  it('skips declined and pinged holders across repeated waves, then returns 404 when exhausted', async () => {
+    const request = await create();
+    const route = `/${request.id}/expand`;
+    const holderId = request.targets[0].holderId;
+    await post(`/${request.id}/respond`, 200, { holderId, action: 'decline' });
+    const first: Wave = await post(route, 200);
+    expect(first.addedCount).toBe(5);
+    expect(additions(request, first)).toHaveLength(5);
+    const last: Wave = await post(route, 200);
+    expect(last.addedCount).toBeGreaterThan(0);
+    expect(last.addedCount).toBeLessThan(5);
+    expect(additions(first, last)).toHaveLength(last.addedCount);
+    expect(last.targets.find((t) => t.holderId === holderId)?.status).toBe('declined');
+    expect(new Set(last.targets.map((t) => t.holderId)).size).toBe(last.targets.length);
+    expect(await post(route, 404)).toEqual({ error: 'No additional unpinged holders match this part right now.' });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM request_targets WHERE request_id = ?').get(request.id))
+      .toEqual({ n: last.targets.length });
+  });
+
+  it.each(['accepted', 'cancelled'])('cannot expand a %s request', async (status) => {
+    const request = await create();
+    if (status === 'accepted') {
+      await post(`/${request.id}/respond`, 200, { holderId: request.targets[0].holderId, action: 'accept' });
+    } else {
+      db.prepare("UPDATE requests SET status = 'cancelled' WHERE id = ?").run(request.id);
+    }
+    await post(`/${request.id}/expand`, 409);
+    const result = await fetch(`${baseUrl}/api/requests/${request.id}`);
+    expect(await result.json()).toMatchObject({ status, targets: expect.any(Array) });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM request_targets WHERE request_id = ?').get(request.id))
+      .toEqual({ n: request.targets.length });
+  });
+
+  it('rejects out-of-range overrides before adding any holders', async () => {
+    const request = await create();
+    await post(`/${request.id}/expand`, 400, { lat: 91 });
+    await post(`/${request.id}/expand`, 400, { lng: -181 });
+    expect((await post(`/${request.id}/expand`, 200)).addedCount).toBe(5);
+  });
+});
+
+describe('request migrations', () => {
+  function legacyDb() {
+    const legacy = new Database(':memory:');
+    legacy.exec(`
+      CREATE TABLE requests (id TEXT PRIMARY KEY);
+      INSERT INTO requests VALUES ('legacy');
+      CREATE TABLE request_targets (id TEXT PRIMARY KEY, request_id TEXT, holder_id TEXT);
+      INSERT INTO request_targets VALUES ('t1', 'legacy', 'h-01');
+    `);
+    return legacy;
+  }
+
+  it('adds nullable coordinates once and enforces unique holder pairs after reopening the schema', async () => {
+    const { createSchema } = await import('../db.js');
+    const legacy = legacyDb();
+    try {
+      createSchema(legacy);
+      const read = legacy.prepare('SELECT id, req_lat, req_lng FROM requests');
+      expect(read.get()).toEqual({ id: 'legacy', req_lat: null, req_lng: null });
+      legacy.exec('UPDATE requests SET req_lat = 20.92, req_lng = 78.95');
+      createSchema(legacy);
+      expect(read.get()).toEqual({ id: 'legacy', req_lat: 20.92, req_lng: 78.95 });
+      expect(() => legacy.exec("INSERT INTO request_targets VALUES ('t2', 'legacy', 'h-01')"))
+        .toThrow(/UNIQUE constraint failed/);
+    } finally {
+      legacy.close();
+    }
+  });
+
+  it('reports legacy duplicate pairs and counts without removing any rows', async () => {
+    const { createSchema } = await import('../db.js');
+    const legacy = legacyDb();
+    try {
+      legacy.exec("INSERT INTO request_targets VALUES ('t2', 'legacy', 'h-01')");
+      const read = legacy.prepare('SELECT * FROM request_targets ORDER BY id');
+      const before = read.all();
+      expect(() => createSchema(legacy)).toThrow(/Duplicate request targets.*legacy.*h-01.*target_count":2/);
+      expect(read.all()).toEqual(before);
+    } finally {
+      legacy.close();
+    }
   });
 });
