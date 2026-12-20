@@ -63,7 +63,7 @@ interface TargetJoinedRow {
   canonical_code: string | null;
 }
 
-function formatRequestResponse(requestId: string) {
+function formatRequestResponse(requestId: string, viewer: Request['personaId']) {
   const db = getDb();
   const reqRow = db
     .prepare(
@@ -97,8 +97,11 @@ function formatRequestResponse(requestId: string) {
     )
     .all(requestId) as TargetJoinedRow[];
 
+  // The demo identifies roles only. It cannot distinguish individual engineers.
+  const isRequestingEngineer = viewer === 'engineer' && reqRow.engineer_id === viewer;
   const targets = targetRows.map((t) => {
-    const isAccepted =
+    const revealPhone =
+      isRequestingEngineer &&
       reqRow.status === 'accepted' &&
       reqRow.accepted_holder_id === t.holder_id &&
       t.status === 'accepted';
@@ -119,9 +122,8 @@ function formatRequestResponse(requestId: string) {
       status: t.status,
       respondedAt: t.responded_at,
       etaMin: t.eta_min,
-      // Contact privacy: ONLY revealed after acceptance to the winning holder
-      contactHidden: !isAccepted,
-      contactPhone: isAccepted ? t.contact_phone : 'Hidden until accepted',
+      contactHidden: !revealPhone,
+      contactPhone: revealPhone ? t.contact_phone : 'Hidden until accepted',
     };
   });
 
@@ -255,14 +257,19 @@ requestsRouter.post('/requests', (req: Request, res: Response) => {
 
   createTx();
 
-  res.status(201).json(formatRequestResponse(requestId));
+  res.status(201).json(formatRequestResponse(requestId, req.personaId));
 });
 
 requestsRouter.get('/requests', (req: Request, res: Response) => {
   const holderId = typeof req.query.holderId === 'string' ? req.query.holderId.trim() : '';
   const db = getDb();
 
-  if (holderId) {
+  // An empty or repeated inbox filter must never fall through to the full list.
+  if (req.query.holderId !== undefined) {
+    if (!holderId) {
+      res.json({ items: [] });
+      return;
+    }
     const rows = db
       .prepare(
         `
@@ -338,13 +345,13 @@ requestsRouter.get('/requests', (req: Request, res: Response) => {
     .all() as Array<{ id: string }>;
   res.json({
     requests: allIds
-      .map((row) => formatRequestResponse(row.id))
+      .map((row) => formatRequestResponse(row.id, req.personaId))
       .filter((item): item is NonNullable<typeof item> => item !== null),
   });
 });
 
 requestsRouter.get('/requests/:id', (req: Request, res: Response) => {
-  const payload = formatRequestResponse(String(req.params.id));
+  const payload = formatRequestResponse(String(req.params.id), req.personaId);
   if (!payload) {
     res.status(404).json({ error: 'Request not found' });
     return;
@@ -462,7 +469,7 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
     return;
   }
 
-  res.json(formatRequestResponse(requestId));
+  res.json(formatRequestResponse(requestId, req.personaId));
 });
 
 const expandSchema = z.object({
@@ -470,7 +477,7 @@ const expandSchema = z.object({
   lng: z.coerce.number().min(-180).max(180).optional(),
 });
 
-function expandRequest(requestId: string, location: z.infer<typeof expandSchema>) {
+function expandRequest(requestId: string, location: z.infer<typeof expandSchema>, viewer: Request['personaId']) {
   const db = getDb();
   // Serialize selection and insertion so concurrent waves cannot reuse targets or reopen a closed request.
   return db.transaction(() => {
@@ -518,7 +525,7 @@ function expandRequest(requestId: string, location: z.infer<typeof expandSchema>
       );
     });
     db.prepare("UPDATE requests SET status = 'open' WHERE id = ?").run(requestId);
-    return { status: 200, body: { ...formatRequestResponse(requestId), addedCount: nextHolders.length } };
+    return { status: 200, body: { ...formatRequestResponse(requestId, viewer), addedCount: nextHolders.length } };
   }).immediate();
 }
 
@@ -529,6 +536,6 @@ requestsRouter.post('/requests/:id/expand', (req: Request, res: Response) => {
     return;
   }
 
-  const result = expandRequest(String(req.params.id), parsed.data);
+  const result = expandRequest(String(req.params.id), parsed.data, req.personaId);
   res.status(result.status).json(result.body);
 });
