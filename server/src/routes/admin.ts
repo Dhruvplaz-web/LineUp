@@ -4,20 +4,38 @@ import { getDb, seedDatabase } from '../db.js';
 import { haversineKm } from '../matcher/index.js';
 import { ESTATE_COORDS } from '../types.js';
 
-const BASELINE_EXTERNAL_HOURS = 6; // Clearly labeled assumption: typical out-of-estate sourcing time
+const DEFAULT_BASELINE_EXTERNAL_HOURS = 6; // Clearly labeled assumption: typical out-of-estate sourcing time
 const CLUSTER_RADIUS_KM = 10;
 
 const downtimeCostSchema = z.object({
   downtimeCostPerHour: z.coerce.number().int().min(10_000).max(2_000_000),
 });
 
-function getDowntimeCostPerHour(): number {
+const baselineHoursSchema = z.object({
+  baselineExternalHours: z.coerce.number().min(0.5).max(48),
+});
+
+function getNumericSetting(key: string, fallback: number): number {
   const db = getDb();
-  const row = db
-    .prepare("SELECT value FROM settings WHERE key = 'downtime_cost_per_hour'")
-    .get() as { value: string } | undefined;
-  const val = Number(row?.value ?? 150000);
-  return Number.isFinite(val) && val > 0 ? val : 150000;
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+  const val = Number(row?.value ?? fallback);
+  return Number.isFinite(val) && val > 0 ? val : fallback;
+}
+
+function getDowntimeCostPerHour(): number {
+  return getNumericSetting('downtime_cost_per_hour', 150000);
+}
+
+function getBaselineExternalHours(): number {
+  return getNumericSetting('baseline_external_hours', DEFAULT_BASELINE_EXTERNAL_HOURS);
+}
+
+function computeMedian(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const raw = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  return Number(raw.toFixed(1));
 }
 
 export const adminRouter = Router();
@@ -25,6 +43,7 @@ export const adminRouter = Router();
 adminRouter.get('/impact', (_req: Request, res: Response) => {
   const db = getDb();
   const downtimeCostPerHour = getDowntimeCostPerHour();
+  const baselineExternalHours = getBaselineExternalHours();
 
   const requests = db
     .prepare(
@@ -39,6 +58,7 @@ adminRouter.get('/impact', (_req: Request, res: Response) => {
         r.delivered_at,
         r.accepted_holder_id,
         h.type AS accepted_holder_type,
+        h.estate AS accepted_holder_estate,
         t.eta_min AS accepted_eta_min
       FROM requests r
       LEFT JOIN holders h ON h.id = r.accepted_holder_id
@@ -56,6 +76,7 @@ adminRouter.get('/impact', (_req: Request, res: Response) => {
     delivered_at: string | null;
     accepted_holder_id: string | null;
     accepted_holder_type: string | null;
+    accepted_holder_estate: string | null;
     accepted_eta_min: number | null;
   }>;
 
@@ -64,27 +85,36 @@ adminRouter.get('/impact', (_req: Request, res: Response) => {
       `
       SELECT
         COUNT(*) AS total,
-        SUM(CASE WHEN status IN ('accepted', 'declined') THEN 1 ELSE 0 END) AS responded
+        SUM(CASE WHEN status IN ('accepted', 'declined') THEN 1 ELSE 0 END) AS responded,
+        SUM(CASE WHEN status = 'no_response' THEN 1 ELSE 0 END) AS closed_by_winner
       FROM request_targets
     `
     )
-    .get() as { total: number; responded: number | null };
+    .get() as { total: number; responded: number | null; closed_by_winner: number | null };
 
   const totalRequests = requests.length;
   const acceptedRequests = requests.filter((r) => r.status === 'accepted');
+  const statusBreakdown = {
+    open: requests.filter((r) => r.status === 'open').length,
+    accepted: acceptedRequests.length,
+    expired: requests.filter((r) => r.status === 'expired').length,
+    cancelled: requests.filter((r) => r.status === 'cancelled').length,
+  };
 
-  // Average minutes to first quote
-  const firstQuoteDurations = requests
+  // Time to first quote: ONLY requests with at least one accept (pending/expired excluded)
+  const firstQuoteDurations = acceptedRequests
     .filter((r) => r.first_quote_at)
     .map((r) => Math.max(0, (Date.parse(r.first_quote_at!) - Date.parse(r.created_at)) / 60_000));
   const avgMinutesToFirstQuote = firstQuoteDurations.length
     ? Number((firstQuoteDurations.reduce((a, b) => a + b, 0) / firstQuoteDurations.length).toFixed(1))
     : null;
+  const medianMinutesToFirstQuote = computeMedian(firstQuoteDurations);
 
-  // Request-to-part time (accepted time elapsed + simulated accepted ETA, or delivered_at if present)
+  // Request-to-part time (delivered_at if present, else accepted lag + simulated courier ETA)
+  const deliveryIsSimulated = acceptedRequests.some((r) => !r.delivered_at);
   const reqToPartMinutes = acceptedRequests.map((r) => {
     if (r.delivered_at) {
-      return Math.max(1, (Date.parse(r.delivered_at) - Date.parse(r.created_at)) / 60_000);
+      return Math.max(0, (Date.parse(r.delivered_at) - Date.parse(r.created_at)) / 60_000);
     }
     const acceptLagMin = r.accepted_at
       ? Math.max(0, (Date.parse(r.accepted_at) - Date.parse(r.created_at)) / 60_000)
@@ -95,7 +125,7 @@ adminRouter.get('/impact', (_req: Request, res: Response) => {
     ? Number((reqToPartMinutes.reduce((a, b) => a + b, 0) / reqToPartMinutes.length).toFixed(1))
     : null;
 
-  // Hidden-stock hit rate: accepted rescues coming from non-dealers (factory store, repair shop, closed unit)
+  // Hidden-stock hit rate (honest proxy: accepted rescues fulfilled by non-dealers)
   const hiddenStockHits = acceptedRequests.filter(
     (r) => r.accepted_holder_type && r.accepted_holder_type !== 'dealer'
   ).length;
@@ -103,38 +133,73 @@ adminRouter.get('/impact', (_req: Request, res: Response) => {
     ? Math.round((hiddenStockHits / acceptedRequests.length) * 100)
     : null;
 
-  // Holder response rate across all pinged targets
+  // Holder response rate: EXCLUDES targets marked 'no_response' (closed because another holder won)
   const respondedCount = targetCounts.responded ?? 0;
-  const holderResponseRatePct = targetCounts.total
-    ? Math.round((respondedCount / targetCounts.total) * 100)
+  const closedByWinner = targetCounts.closed_by_winner ?? 0;
+  const eligibleTargets = Math.max(0, targetCounts.total - closedByWinner);
+  const holderResponseRatePct = eligibleTargets > 0
+    ? Math.round((respondedCount / eligibleTargets) * 100)
     : null;
 
-  // Estimated downtime hours saved (baseline external sourcing assumption vs PartRescue time)
+  // Estimated downtime hours saved (adjustable baseline assumption vs PartRescue time)
   const downtimeHoursSaved = Number(
     reqToPartMinutes
-      .reduce((acc, mins) => acc + Math.max(0, BASELINE_EXTERNAL_HOURS - mins / 60), 0)
+      .reduce((acc, mins) => acc + Math.max(0, baselineExternalHours - mins / 60), 0)
       .toFixed(1)
   );
 
   const estimatedValueSavedInr = Math.round(downtimeHoursSaved * downtimeCostPerHour);
 
+  // Per-estate breakdown (holders, stock rows, accepted rescues)
+  const estateHolders = db
+    .prepare('SELECT estate, COUNT(*) AS holders FROM holders GROUP BY estate')
+    .all() as Array<{ estate: string; holders: number }>;
+  const estateStock = db
+    .prepare(
+      'SELECT h.estate, COUNT(s.id) AS stock_rows FROM holders h LEFT JOIN stock s ON s.holder_id = h.id GROUP BY h.estate'
+    )
+    .all() as Array<{ estate: string; stock_rows: number }>;
+  const stockByEstate = new Map(estateStock.map((e) => [e.estate, e.stock_rows]));
+  const rescuesByEstate = new Map<string, number>();
+  for (const r of acceptedRequests) {
+    if (r.accepted_holder_estate) {
+      rescuesByEstate.set(r.accepted_holder_estate, (rescuesByEstate.get(r.accepted_holder_estate) ?? 0) + 1);
+    }
+  }
+  const estateBreakdown = estateHolders
+    .map((e) => ({
+      estate: e.estate,
+      holders: e.holders,
+      stockRows: stockByEstate.get(e.estate) ?? 0,
+      acceptedRescues: rescuesByEstate.get(e.estate) ?? 0,
+    }))
+    .sort((a, b) => b.holders - a.holders);
+
   res.json({
     simulated: true,
     assumptions: {
-      baselineExternalHours: BASELINE_EXTERNAL_HOURS,
+      baselineExternalHours,
       downtimeCostPerHour,
-      note: 'All figures are estimates using simulated requests and the adjustable Rs/hour assumption.',
+      deliveryIsSimulated,
+      hiddenStockDefinition: 'Proxy: accepted rescues from non-dealers (factory store, repair shop, closed unit)',
+      note: 'All figures are estimates using simulated requests and adjustable assumptions.',
     },
     counts: {
       totalRequests,
       acceptedRequests: acceptedRequests.length,
+      pendingRequestsCount: statusBreakdown.open,
+      statusBreakdown,
       totalTargets: targetCounts.total,
+      eligibleTargets,
+      closedByWinnerTargets: closedByWinner,
       respondedTargets: respondedCount,
       holdersActive: (db.prepare('SELECT COUNT(*) AS c FROM holders').get() as { c: number }).c,
       stockRows: (db.prepare('SELECT COUNT(*) AS c FROM stock').get() as { c: number }).c,
     },
+    estateBreakdown,
     metrics: {
       avgMinutesToFirstQuote,
+      medianMinutesToFirstQuote,
       avgRequestToPartMin,
       hiddenStockHitRatePct,
       holderResponseRatePct,
@@ -144,6 +209,24 @@ adminRouter.get('/impact', (_req: Request, res: Response) => {
       estimatedValueSavedInr,
     },
   });
+});
+
+adminRouter.put('/settings/baseline-hours', (req: Request, res: Response) => {
+  const parsed = baselineHoursSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Baseline sourcing hours must be between 0.5 and 48 hours.',
+      details: parsed.error.flatten().fieldErrors,
+    });
+    return;
+  }
+
+  const db = getDb();
+  db.prepare(
+    `INSERT OR REPLACE INTO settings (key, value) VALUES ('baseline_external_hours', ?)`
+  ).run(String(parsed.data.baselineExternalHours));
+
+  res.json({ baselineExternalHours: parsed.data.baselineExternalHours });
 });
 
 adminRouter.put('/settings/downtime-cost', (req: Request, res: Response) => {
@@ -224,6 +307,13 @@ adminRouter.get('/cluster-risk', (_req: Request, res: Response) => {
       .sort((a, b) => a.distanceKm - b.distanceKm);
 
     const demandCount = demandByPart.get(p.id) ?? 0;
+    const riskLevel = nearby.length === 0 ? 'critical' : nearby.length === 1 ? 'high' : 'low';
+    const suggestedAction =
+      nearby.length === 0
+        ? 'Add local buffer stock at a Hingna champion dealer or pre-agree mutual-aid backup from Butibori/Kalmeshwar.'
+        : nearby.length === 1
+          ? 'Single-source exposure: onboard a second Hingna holder or sign a shared-buffer standby agreement.'
+          : 'Adequate local coverage (>= 2 distinct holders within 10 km).';
     return {
       partId: p.id,
       canonicalCode: p.canonical_code,
@@ -233,7 +323,8 @@ adminRouter.get('/cluster-risk', (_req: Request, res: Response) => {
       holdersWithin10Km: nearby.length,
       nearbyHolders: nearby,
       totalNetworkHolders: candidates.length,
-      riskLevel: nearby.length === 0 ? 'critical' : nearby.length === 1 ? 'high' : 'low',
+      riskLevel,
+      suggestedAction,
     };
   });
 

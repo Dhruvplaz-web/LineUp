@@ -41,8 +41,8 @@ export interface SeedStock {
 /**
  * 18 fictional holders around Nagpur industrial estates.
  * Distances below are measured from default Hingna center (21.1000, 78.9900):
- * - h1 (dealer) is ~3.0 km away and holds 6205-ZZ (swap-safety demo)
- * - h10 (closed_unit) is ~8.9 km away and holds exact 6205-2RS
+ * - h1 (dealer) is ~3.0 km (2.97 km) away and holds 6205-ZZ (swap-safety demo)
+ * - h10 (closed_unit) is ~9.0 km (8.97 km) away and holds exact 6205-2RS
  * - No exact 6205-2RS stock sits within 5 km of Hingna center.
  */
 export const SEED_HOLDERS: SeedHolder[] = [
