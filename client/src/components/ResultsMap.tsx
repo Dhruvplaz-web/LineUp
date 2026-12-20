@@ -80,7 +80,7 @@ export function ResultsMap({
         <span className="font-medium text-text-primary">Map · OpenStreetMap</span>
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-text-primary inline-block" /> You
+            <span className="w-2.5 h-2.5 rounded-sm bg-ink inline-block" /> You
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-success inline-block" /> Exact

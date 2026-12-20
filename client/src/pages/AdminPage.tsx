@@ -6,6 +6,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { usePersona } from '../context/PersonaContext';
 import { HOLDER_TYPE_LABELS, type ClusterRiskResponse, type ImpactResponse } from '../types';
@@ -64,10 +65,10 @@ function HorizontalBarChart({
     <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-3 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-bold text-text-primary">{title}</h3>
+          <h3 className="font-display text-sm font-bold text-text-primary">{title}</h3>
           <p className="text-xs text-text-muted">Units: {unitLabel}</p>
         </div>
-        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 border border-amber-200 text-amber-900 shrink-0">
+        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-400/10 border border-amber-400/30 text-amber-200 shrink-0">
           {badge}
         </span>
       </div>
@@ -77,19 +78,30 @@ function HorizontalBarChart({
           {emptyText}
         </p>
       ) : (
-        <div className="space-y-2.5" role="img" aria-label={`${title}: ${rows.map((r) => `${r.label} ${r.value}`).join(', ')}`}>
+        <div
+          className="space-y-2.5"
+          role="img"
+          aria-label={`${title}: ${rows.map((r) => `${r.label} ${r.value}`).join(', ')}`}
+        >
           {rows.map((row) => {
             const pct = maxVal > 0 ? Math.max(row.value > 0 ? 4 : 0, (row.value / maxVal) * 100) : 0;
             return (
               <div key={row.label} className="space-y-1">
                 <div className="flex items-center justify-between text-xs gap-2">
                   <span className="font-medium text-text-primary truncate">{row.label}</span>
-                  <span className="font-mono font-semibold tabular-nums shrink-0">
+                  <span className="font-mono font-semibold tabular-nums shrink-0 text-text-primary">
                     {row.value}
-                    {row.hint ? <span className="text-text-muted font-sans font-normal"> · {row.hint}</span> : null}
+                    {row.hint ? (
+                      <span className="text-text-muted font-sans font-normal"> · {row.hint}</span>
+                    ) : null}
                   </span>
                 </div>
-                <svg viewBox="0 0 100 6" className="w-full h-2.5 rounded overflow-hidden bg-surface" preserveAspectRatio="none" aria-hidden="true">
+                <svg
+                  viewBox="0 0 100 6"
+                  className="w-full h-2.5 rounded overflow-hidden bg-surface"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
                   <rect x="0" y="0" width={pct} height="6" rx="2" fill={row.color} />
                 </svg>
               </div>
@@ -217,17 +229,17 @@ export function AdminPage() {
 
   const statusRows = impact?.counts.statusBreakdown
     ? [
-        { label: 'Accepted', value: impact.counts.statusBreakdown.accepted, color: '#15803D' },
-        { label: 'Open (pending)', value: impact.counts.statusBreakdown.open, color: '#D97706' },
-        { label: 'Expired (all declined)', value: impact.counts.statusBreakdown.expired, color: '#DC2626' },
-        { label: 'Cancelled', value: impact.counts.statusBreakdown.cancelled, color: '#71717A' },
+        { label: 'Accepted', value: impact.counts.statusBreakdown.accepted, color: '#2CE89A' },
+        { label: 'Open (pending)', value: impact.counts.statusBreakdown.open, color: '#F5B700' },
+        { label: 'Expired (all declined)', value: impact.counts.statusBreakdown.expired, color: '#D92D2D' },
+        { label: 'Cancelled', value: impact.counts.statusBreakdown.cancelled, color: '#8CA096' },
       ]
     : [];
 
   const estateRows = (impact?.estateBreakdown ?? []).map((e) => ({
     label: e.estate,
     value: e.stockRows,
-    color: e.estate === 'Hingna' ? '#D97706' : '#111111',
+    color: e.estate === 'Hingna' ? '#2CE89A' : '#19C37D',
     hint: `${e.holders} holders · ${e.acceptedRescues} rescues`,
   }));
 
@@ -236,9 +248,9 @@ export function AdminPage() {
       <div className="bg-surface-elevated border border-border rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-accent" aria-hidden="true" />
-            <h1 className="text-xl font-bold">Admin Impact & Cluster Risk</h1>
-            <span className="px-2 py-0.5 rounded text-xs font-medium bg-amber-50 border border-amber-200 text-amber-900">
+            <BarChart3 className="w-5 h-5 text-ink" aria-hidden="true" />
+            <h1 className="font-display text-xl font-bold">Admin Impact & Cluster Risk</h1>
+            <span className="px-2 py-0.5 rounded text-xs font-medium bg-amber-400/10 border border-amber-400/30 text-amber-200">
               Simulated data
             </span>
           </div>
@@ -251,7 +263,7 @@ export function AdminPage() {
           <button
             type="button"
             onClick={() => void loadAll()}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border bg-surface text-xs font-semibold hover:bg-zinc-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border bg-surface text-xs font-semibold hover:bg-white/10 cursor-pointer"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             Refresh
@@ -261,7 +273,7 @@ export function AdminPage() {
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-red-200 bg-red-50 text-red-900 text-xs font-semibold hover:bg-red-100 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-red-400/30 bg-red-500/10 text-red-200 text-xs font-semibold hover:bg-red-500/20 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
               Reset demo data
@@ -279,7 +291,7 @@ export function AdminPage() {
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="min-h-[44px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-3 rounded border border-border text-xs font-semibold cursor-pointer hover:bg-white/10"
               >
                 Cancel
               </button>
@@ -289,13 +301,16 @@ export function AdminPage() {
       </div>
 
       {statusMessage && (
-        <div role="status" className="p-3 rounded border border-green-200 bg-green-50 text-green-900 text-xs font-medium">
+        <div
+          role="status"
+          className="p-3 rounded border border-emerald-400/30 bg-emerald-400/10 text-emerald-200 text-xs font-medium"
+        >
           {statusMessage}
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded border border-red-200 bg-red-50 text-red-900 text-sm flex items-center gap-2">
+        <div className="p-4 rounded border border-red-400/30 bg-red-500/10 text-red-200 text-sm flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </div>
@@ -317,8 +332,9 @@ export function AdminPage() {
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
                 Time to first quote (accepted)
               </p>
-              <p className="text-3xl font-bold tabular-nums">
-                {impact.metrics.medianMinutesToFirstQuote !== null && impact.metrics.medianMinutesToFirstQuote !== undefined
+              <p className="font-mono text-3xl font-bold tabular-nums text-ink">
+                {impact.metrics.medianMinutesToFirstQuote !== null &&
+                impact.metrics.medianMinutesToFirstQuote !== undefined
                   ? `${impact.metrics.medianMinutesToFirstQuote} min`
                   : impact.metrics.avgMinutesToFirstQuote !== null
                     ? `${impact.metrics.avgMinutesToFirstQuote} min`
@@ -335,7 +351,7 @@ export function AdminPage() {
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
                 Request-to-part time
               </p>
-              <p className="text-3xl font-bold tabular-nums">
+              <p className="font-mono text-3xl font-bold tabular-nums text-text-primary">
                 {impact.metrics.avgRequestToPartMin !== null
                   ? `${impact.metrics.avgRequestToPartMin} min`
                   : 'No data yet'}
@@ -349,7 +365,7 @@ export function AdminPage() {
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
                 Hidden-stock hit rate (proxy)
               </p>
-              <p className="text-3xl font-bold tabular-nums">
+              <p className="font-mono text-3xl font-bold tabular-nums text-text-primary">
                 {impact.metrics.hiddenStockHitRatePct !== null
                   ? `${impact.metrics.hiddenStockHitRatePct}%`
                   : 'No data yet'}
@@ -363,7 +379,7 @@ export function AdminPage() {
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
                 Holder response rate
               </p>
-              <p className="text-3xl font-bold tabular-nums">
+              <p className="font-mono text-3xl font-bold tabular-nums text-text-primary">
                 {impact.metrics.holderResponseRatePct !== null
                   ? `${impact.metrics.holderResponseRatePct}%`
                   : 'No data yet'}
@@ -377,7 +393,7 @@ export function AdminPage() {
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
                 Downtime hours saved (est.)
               </p>
-              <p className="text-3xl font-bold tabular-nums">
+              <p className="font-mono text-3xl font-bold tabular-nums text-ink">
                 {impact.counts.acceptedRequests > 0 ? `${scaledHoursSaved} hr` : 'No data yet'}
               </p>
               <p className="text-xs text-text-muted">
@@ -389,7 +405,7 @@ export function AdminPage() {
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
                 Idle stock used (simulated)
               </p>
-              <p className="text-3xl font-bold tabular-nums">
+              <p className="font-mono text-3xl font-bold tabular-nums text-text-primary">
                 {impact.metrics.idleStockUsedCount}
               </p>
               <p className="text-xs text-text-muted tabular-nums">
@@ -417,20 +433,21 @@ export function AdminPage() {
           </section>
 
           {/* Adjustable Assumptions Panel */}
-          <section className="bg-surface-elevated border border-amber-300 rounded-lg p-5 space-y-5">
+          <section className="bg-surface-elevated border border-amber-400/30 rounded-lg p-5 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-amber-100 text-amber-900 border border-amber-300">
+                  <SlidersHorizontal className="w-4 h-4 text-warn-edge shrink-0" aria-hidden="true" />
+                  <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-amber-400/10 text-amber-200 border border-amber-400/30">
                     Assumption · Estimated
                   </span>
-                  <h2 className="text-base font-bold">Estimated Downtime Value Saved</h2>
+                  <h2 className="font-display text-base font-bold">Estimated Downtime Value Saved</h2>
                 </div>
                 <p className="text-xs text-text-muted">
                   Vendor blogs cite wide MSME downtime ranges (~₹50,000 to &gt;₹5 lakh/hr); these are unverified vendor claims, not studies. Adjust both inputs below.
                 </p>
               </div>
-              <p className="text-3xl font-bold tabular-nums text-accent">
+              <p className="font-mono text-3xl font-bold tabular-nums text-ink">
                 {impact.counts.acceptedRequests > 0 ? formatInr(estimatedSaved) : 'No data yet'}
               </p>
             </div>
@@ -441,7 +458,7 @@ export function AdminPage() {
                   <label htmlFor="downtime-slider" className="font-semibold">
                     Downtime cost / hr (Assumption)
                   </label>
-                  <span className="font-mono font-bold tabular-nums shrink-0">
+                  <span className="font-mono font-bold tabular-nums shrink-0 text-ink">
                     {formatInr(costPerHour)}
                   </span>
                 </div>
@@ -452,8 +469,9 @@ export function AdminPage() {
                   max={500000}
                   step={5000}
                   value={costPerHour}
+                  aria-valuetext={`${formatInr(costPerHour)} per hour`}
                   onChange={(e) => setCostPerHour(Number(e.target.value))}
-                  className="w-full accent-amber-600 cursor-pointer"
+                  className="w-full min-h-[44px] accent-emerald-400 cursor-pointer"
                 />
                 <div className="flex items-center justify-between text-xs text-text-muted tabular-nums">
                   <span>₹25,000 / hr</span>
@@ -461,7 +479,7 @@ export function AdminPage() {
                     type="button"
                     disabled={savingCost}
                     onClick={() => void persistCostPerHour(costPerHour)}
-                    className="min-h-[44px] px-2 text-accent font-semibold underline cursor-pointer"
+                    className="min-h-[44px] px-3 rounded bg-accent hover:bg-accent-hover text-[#04130C] font-semibold cursor-pointer"
                   >
                     {savingCost ? 'Saving…' : 'Save ₹/hr'}
                   </button>
@@ -474,7 +492,7 @@ export function AdminPage() {
                   <label htmlFor="baseline-slider" className="font-semibold">
                     Baseline search time (Assumption)
                   </label>
-                  <span className="font-mono font-bold tabular-nums shrink-0">
+                  <span className="font-mono font-bold tabular-nums shrink-0 text-ink">
                     {baselineHours} hr
                   </span>
                 </div>
@@ -485,8 +503,9 @@ export function AdminPage() {
                   max={24}
                   step={0.5}
                   value={baselineHours}
+                  aria-valuetext={`${baselineHours} hours`}
                   onChange={(e) => setBaselineHours(Number(e.target.value))}
-                  className="w-full accent-amber-600 cursor-pointer"
+                  className="w-full min-h-[44px] accent-emerald-400 cursor-pointer"
                 />
                 <div className="flex items-center justify-between text-xs text-text-muted tabular-nums">
                   <span>1 hr</span>
@@ -494,7 +513,7 @@ export function AdminPage() {
                     type="button"
                     disabled={savingBaseline}
                     onClick={() => void persistBaselineHours(baselineHours)}
-                    className="min-h-[44px] px-2 text-accent font-semibold underline cursor-pointer"
+                    className="min-h-[44px] px-3 rounded bg-accent hover:bg-accent-hover text-[#04130C] font-semibold cursor-pointer"
                   >
                     {savingBaseline ? 'Saving…' : 'Save baseline'}
                   </button>
@@ -511,9 +530,9 @@ export function AdminPage() {
         <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
+              <ShieldAlert className="w-5 h-5 text-warn-edge shrink-0" aria-hidden="true" />
               <div>
-                <h2 className="text-base font-bold">
+                <h2 className="font-display text-base font-bold">
                   Cluster Risk · Exact parts within {risk.radiusKm} km of Hingna
                 </h2>
                 <p className="text-xs text-text-muted">
@@ -521,7 +540,7 @@ export function AdminPage() {
                 </p>
               </div>
             </div>
-            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 border border-amber-200 text-amber-900">
+            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-400/10 border border-amber-400/30 text-amber-200">
               Simulated data
             </span>
           </div>
@@ -529,40 +548,42 @@ export function AdminPage() {
           {risk.atRisk.length === 0 ? (
             <div className="p-5 rounded border border-dashed border-border bg-surface text-xs text-text-muted">
               No demanded single-source parts flagged yet. Place a request (e.g. for{' '}
-              <code className="font-mono text-text-primary">6205 2rs bearing</code> or{' '}
-              <code className="font-mono text-text-primary">5/2 solenoid valve 24V</code>) to see live exposure here.
+              <code className="font-mono text-ink">6205 2rs bearing</code> or{' '}
+              <code className="font-mono text-ink">5/2 solenoid valve 24V</code>) to see live exposure here.
             </div>
           ) : (
             <div className="space-y-2">
               {risk.atRisk.map((item) => (
                 <div
                   key={item.partId}
-                  className="p-4 rounded border border-amber-300 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="p-4 rounded border border-amber-400/30 bg-amber-400/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
-                      <span className="font-mono text-sm font-bold">{item.canonicalCode}</span>
-                      <span className="text-xs font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-200 text-amber-950">
+                      <AlertTriangle className="w-4 h-4 text-warn-edge shrink-0" aria-hidden="true" />
+                      <span className="font-mono text-sm font-bold text-text-primary">{item.canonicalCode}</span>
+                      <span className="text-xs font-semibold uppercase px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-400/30">
                         {item.riskLevel} risk
                       </span>
                     </div>
-                    <p className="text-xs text-amber-950">{item.name}</p>
+                    <p className="text-xs text-amber-100">{item.name}</p>
                     {item.suggestedAction && (
-                      <p className="text-xs font-medium text-amber-950">
+                      <p className="text-xs font-medium text-amber-200">
                         Action: {item.suggestedAction}
                       </p>
                     )}
                     {item.nearbyHolders.length > 0 && (
-                      <p className="text-xs text-amber-900">
+                      <p className="text-xs text-amber-200/80">
                         Only holder within {risk.radiusKm} km: {item.nearbyHolders[0].holderName} (
                         {HOLDER_TYPE_LABELS[item.nearbyHolders[0].holderType]}, {item.nearbyHolders[0].distanceKm} km)
                       </p>
                     )}
                   </div>
-                  <div className="text-xs font-semibold tabular-nums shrink-0 sm:text-right">
+                  <div className="text-xs font-semibold tabular-nums shrink-0 sm:text-right text-amber-100">
                     <div>{item.demandCount} request{item.demandCount === 1 ? '' : 's'}</div>
-                    <div className="text-amber-900">{item.holdersWithin10Km} distinct holder{item.holdersWithin10Km === 1 ? '' : 's'} ≤ 10 km</div>
+                    <div className="text-amber-200">
+                      {item.holdersWithin10Km} distinct holder{item.holdersWithin10Km === 1 ? '' : 's'} ≤ 10 km
+                    </div>
                   </div>
                 </div>
               ))}
@@ -571,17 +592,17 @@ export function AdminPage() {
 
           {risk.unmetDemand && risk.unmetDemand.length > 0 && (
             <div className="pt-3 border-t border-border space-y-2">
-              <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+              <p className="font-display text-xs font-semibold text-text-muted uppercase tracking-wider">
                 Unmet demand (expired or unmatched requests — dealer stocking signal)
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {risk.unmetDemand.map((item) => (
                   <div
                     key={item.partQuery}
-                    className="p-3 rounded border border-red-200 bg-red-50 text-xs space-y-0.5"
+                    className="p-3 rounded border border-red-400/30 bg-red-500/10 text-xs space-y-0.5"
                   >
-                    <p className="font-semibold text-red-950 truncate">{item.partQuery}</p>
-                    <p className="text-red-900 tabular-nums">
+                    <p className="font-semibold text-red-100 truncate">{item.partQuery}</p>
+                    <p className="text-red-200 tabular-nums">
                       {item.requestCount} request{item.requestCount === 1 ? '' : 's'}
                       {item.expiredCount > 0 ? ` · ${item.expiredCount} expired` : ''}
                     </p>
@@ -593,7 +614,7 @@ export function AdminPage() {
 
           {risk.singleSourceWatchlist.length > 0 && (
             <div className="pt-3 border-t border-border space-y-2">
-              <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+              <p className="font-display text-xs font-semibold text-text-muted uppercase tracking-wider">
                 Structural watchlist (0 or 1 distinct holder ≤ 10 km, no requests yet)
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -602,7 +623,7 @@ export function AdminPage() {
                     key={item.partId}
                     className="p-3 rounded border border-border bg-surface text-xs space-y-0.5"
                   >
-                    <p className="font-mono font-semibold text-text-primary">{item.canonicalCode}</p>
+                    <p className="font-mono font-semibold text-ink">{item.canonicalCode}</p>
                     <p className="text-text-muted truncate">{item.name}</p>
                     <p className="text-text-muted tabular-nums">
                       {item.holdersWithin10Km} within 10 km · {item.totalNetworkHolders} total

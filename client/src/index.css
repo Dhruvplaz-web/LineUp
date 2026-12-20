@@ -1,22 +1,109 @@
 @import "tailwindcss";
 
 @theme {
-  /* Industrial / Swiss Semantic Tokens */
-  --color-surface: #F4F4F5;
-  --color-surface-elevated: #FFFFFF;
-  --color-text-primary: #111111;
-  --color-text-muted: #52525B;
-  --color-accent: #D97706;
-  --color-accent-hover: #B45309;
-  --color-border: #E4E4E7;
-  --color-danger: #DC2626;
-  --color-success: #15803D;
+  /* Industrial Dark Green Semantic Tokens (LineUp) */
+  --color-surface: #070B0A;
+  --color-surface-elevated: #0E1512;
+  --color-ink: #2CE89A;
+  --color-text-primary: #E7F0EB;
+  --color-text-muted: #8CA096;
+  --color-accent: #19C37D;
+  --color-accent-hover: #12A468;
+  --color-border: #1E2B25;
+  --color-danger: #D92D2D;
+  --color-danger-hover: #B91F1F;
+  --color-success: #1FBF75;
+  --color-warn-soft: rgba(245, 183, 0, 0.1);
+  --color-warn-edge: #F5B700;
+  --color-warn-ink: #FCD34D;
 
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-display: "Archivo", "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@utility hazard-tape {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #12161b 0 10px,
+    #f5b700 10px 20px
+  );
+}
+
+.leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.7);
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background-color: #0e1512 !important;
+  color: #e7f0eb !important;
+  border: 1px solid #1e2b25;
+}
+
+.leaflet-popup-close-button {
+  color: #8ca096 !important;
+}
+
+@keyframes reveal-expand {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+.animate-reveal-expand {
+  transform-origin: top center;
+  animation: reveal-expand 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-reveal-expand {
+    animation: none;
+  }
+}
+
+@keyframes request-line-travel {
+  from {
+    stroke-dashoffset: 56;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.request-line-base {
+  transition: stroke-opacity 600ms ease-out, stroke 300ms ease-out;
+}
+
+.request-line-pulse {
+  animation: request-line-travel 1.2s linear infinite;
+  transition: stroke-opacity 400ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .request-line-pulse {
+    animation: none;
+    transition: none;
+  }
+  .request-line-base {
+    transition: none;
+  }
 }
 
 @layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
   html,
   body,
   #root {
@@ -38,6 +125,10 @@
 }
 
 @media print {
+  html {
+    color-scheme: light;
+  }
+
   header,
   footer,
   nav,
@@ -60,5 +151,7 @@
     max-width: none !important;
     border: none !important;
     box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
   }
 }

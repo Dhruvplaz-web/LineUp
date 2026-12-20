@@ -5,6 +5,7 @@ This upgrade branch (`solo/research-v2-upgrades`) added **one** permissive depen
 ## Added Permissive Runtime Dependencies (v2)
 
 - **react-qr-code** (`v2.2.0`, `MIT`) — Pure SVG QR code rendering (`client`) — https://github.com/rosskhanas/react-qr-code (uses `qrcode-generator` & `prop-types`)
+- **three** (`v0.187.0`, `MIT`) & **@types/three** (`v0.187.0`, `MIT`, dev) — Lazy-loaded 3D bearing hero (`HeroScene.tsx`, `client`) — https://github.com/mrdoob/three.js
 
 ## Existing Permissive Runtime Dependencies Referenced During Audit
 

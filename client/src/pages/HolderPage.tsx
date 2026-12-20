@@ -455,8 +455,8 @@ export function HolderPage() {
           role="status"
           className={`p-3 rounded border text-sm flex flex-wrap items-center justify-between gap-2 ${
             actionMessage.kind === 'ok'
-              ? 'bg-green-50 border-green-200 text-green-900'
-              : 'bg-red-50 border-red-200 text-red-900'
+              ? 'bg-emerald-400/10 border-emerald-400/30 text-emerald-200'
+              : 'bg-red-500/10 border-red-400/30 text-red-200'
           }`}
         >
           <span>{actionMessage.text}</span>
@@ -492,7 +492,7 @@ export function HolderPage() {
         )}
 
         {inboxError && (
-          <div className="p-3 rounded border border-red-200 bg-red-50 text-red-900 flex items-center gap-2 text-sm">
+          <div className="p-3 rounded border border-red-400/30 bg-red-500/10 text-red-200 flex items-center gap-2 text-sm">
             <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{inboxError}</span>
           </div>
@@ -517,7 +517,7 @@ export function HolderPage() {
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         {item.urgency === 'line_down' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-accent text-white">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-danger text-white">
                             <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                             LINE DOWN
                           </span>
@@ -537,12 +537,12 @@ export function HolderPage() {
                     <span
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold border ${
                         item.targetStatus === 'accepted'
-                          ? 'bg-green-50 text-green-900 border-green-200'
+                          ? 'bg-emerald-400/10 text-emerald-200 border-emerald-400/30'
                           : item.targetStatus === 'declined'
-                            ? 'bg-red-50 text-red-900 border-red-200'
+                            ? 'bg-red-500/10 text-red-200 border-red-400/30'
                             : item.targetStatus === 'no_response'
                               ? 'bg-surface-elevated text-text-muted border-border'
-                              : 'bg-amber-50 text-amber-900 border-amber-300'
+                              : 'bg-amber-400/10 text-amber-200 border-amber-400/30'
                       }`}
                     >
                       {item.targetStatus === 'accepted' && <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -599,7 +599,7 @@ export function HolderPage() {
                           type="button"
                           disabled={actionBusy === item.targetId}
                           onClick={() => void handleRespond(item, 'accept')}
-                          className="min-h-[44px] px-4 rounded bg-success hover:bg-green-800 disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                          className="min-h-[44px] px-4 rounded bg-success hover:bg-emerald-500 disabled:opacity-50 text-[#04130C] text-sm font-semibold cursor-pointer"
                         >
                           {actionBusy === item.targetId ? 'Saving…' : 'Accept & share phone'}
                         </button>
@@ -607,7 +607,7 @@ export function HolderPage() {
                           type="button"
                           disabled={actionBusy === item.targetId}
                           onClick={() => void handleRespond(item, 'decline')}
-                          className="min-h-[44px] px-4 rounded border border-border bg-surface-elevated hover:bg-red-50 hover:text-red-900 disabled:opacity-50 text-sm font-semibold cursor-pointer"
+                          className="min-h-[44px] px-4 rounded border border-border bg-surface-elevated hover:bg-red-500/10 hover:text-red-200 disabled:opacity-50 text-sm font-semibold cursor-pointer"
                         >
                           Decline
                         </button>
@@ -697,13 +697,13 @@ export function HolderPage() {
             <button
               type="submit"
               disabled={addingItem || !newRawName.trim()}
-              className="w-full min-h-[44px] rounded bg-text-primary hover:bg-zinc-800 disabled:opacity-40 text-surface-elevated text-sm font-semibold cursor-pointer"
+              className="w-full min-h-[44px] rounded bg-ink hover:bg-accent-hover disabled:opacity-40 text-[#04130C] text-sm font-semibold cursor-pointer"
             >
               {addingItem ? 'Adding…' : 'Add to surplus stock'}
             </button>
 
             {addFeedback && (
-              <p className="text-xs font-medium text-green-900 bg-green-50 border border-green-200 rounded px-3 py-2" role="status">
+              <p className="text-xs font-medium text-emerald-200 bg-emerald-400/10 border border-emerald-400/30 rounded px-3 py-2" role="status">
                 {addFeedback}
               </p>
             )}
@@ -761,7 +761,7 @@ export function HolderPage() {
               type="button"
               disabled={csvBusy || !pastedText.trim()}
               onClick={() => void handlePastePreview()}
-              className="w-full min-h-[44px] rounded border border-border bg-surface hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold cursor-pointer"
+              className="w-full min-h-[44px] rounded border border-border bg-surface hover:bg-white/10 disabled:opacity-40 text-xs font-semibold cursor-pointer"
             >
               {csvBusy ? 'Parsing…' : 'Preview pasted lines'}
             </button>
@@ -772,8 +772,8 @@ export function HolderPage() {
               role="status"
               className={`p-3 rounded border text-xs font-medium ${
                 csvMessage.kind === 'ok'
-                  ? 'bg-green-50 border-green-200 text-green-900'
-                  : 'bg-red-50 border-red-200 text-red-900'
+                  ? 'bg-emerald-400/10 border-emerald-400/30 text-emerald-200'
+                  : 'bg-red-500/10 border-red-400/30 text-red-200'
               }`}
             >
               {csvMessage.text}
@@ -812,7 +812,7 @@ export function HolderPage() {
                 type="button"
                 disabled={csvBusy || includedCount === 0}
                 onClick={() => void handleCommitCsv()}
-                className="min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 text-[#04130C] text-xs font-semibold cursor-pointer"
               >
                 {csvBusy ? 'Saving…' : `Commit ${includedCount} selected rows`}
               </button>
@@ -851,7 +851,7 @@ export function HolderPage() {
                     </td>
                     <td className="py-2 pr-3 font-medium">
                       <div>{row.raw_name}</div>
-                      {row.warning && <div className="text-[11px] text-amber-800">{row.warning}</div>}
+                      {row.warning && <div className="text-[11px] text-amber-200">{row.warning}</div>}
                     </td>
                     <td className="py-2 pr-3 font-mono">
                       {row.canonicalCode ?? <span className="text-text-muted">unmapped</span>}
@@ -860,9 +860,9 @@ export function HolderPage() {
                       <span
                         className={`inline-block px-2 py-0.5 rounded font-semibold ${
                           row.matchKind === 'exact'
-                            ? 'bg-green-50 text-green-900 border border-green-200'
+                            ? 'bg-emerald-400/10 text-emerald-200 border border-emerald-400/30'
                             : row.matchKind === 'fuzzy'
-                              ? 'bg-amber-50 text-amber-900 border border-amber-300'
+                              ? 'bg-amber-400/10 text-amber-200 border border-amber-400/30'
                               : 'bg-surface text-text-muted border border-border'
                         }`}
                       >
@@ -896,8 +896,8 @@ export function HolderPage() {
                 onClick={() => setOnlyNeedsConfirm((prev) => !prev)}
                 className={`min-h-[44px] px-3 rounded border text-xs font-semibold cursor-pointer ${
                   onlyNeedsConfirm
-                    ? 'bg-accent text-white border-accent'
-                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                    ? 'bg-accent text-[#04130C] border-accent'
+                    : 'bg-amber-400/10 text-amber-200 border-amber-400/30 hover:bg-amber-400/20'
                 }`}
               >
                 Needs confirm ({pendingCount})
@@ -915,16 +915,16 @@ export function HolderPage() {
         </div>
 
         {pendingCount > 0 && (
-          <div className="p-3 rounded border border-amber-300 bg-amber-50 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 rounded border border-amber-400/30 bg-amber-400/10 text-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <AlertTriangle className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              <AlertTriangle className="w-4 h-4 text-warn-edge shrink-0" aria-hidden="true" />
               {pendingCount} item{pendingCount === 1 ? '' : 's'} need{pendingCount === 1 ? 's' : ''} confirmation. Check imported stock and items last confirmed over 7 days ago.
             </span>
           </div>
         )}
 
         {stockError && (
-          <div className="p-3 rounded border border-red-200 bg-red-50 text-red-900 text-xs flex items-center gap-2">
+          <div className="p-3 rounded border border-red-400/30 bg-red-500/10 text-red-200 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{stockError}</span>
           </div>
