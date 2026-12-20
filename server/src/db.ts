@@ -17,6 +17,7 @@ function createSchema(db: Database.Database): void {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
 
     CREATE TABLE IF NOT EXISTS holders (
       id TEXT PRIMARY KEY,
@@ -68,7 +69,7 @@ function createSchema(db: Database.Database): void {
       accepted_holder_id TEXT REFERENCES holders(id) ON DELETE SET NULL,
       accepted_at TEXT,
       delivered_at TEXT,
-      dispatch_terms TEXT,
+      dispatch_terms TEXT CHECK (dispatch_terms IS NULL OR dispatch_terms IN ('loan_48h', 'direct_sale', 'mutual_swap')),
       gate_pass_id TEXT,
       pickup_code TEXT,
       simulated INTEGER NOT NULL DEFAULT 1
@@ -94,6 +95,9 @@ function createSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_stock_part ON stock(part_id);
     CREATE INDEX IF NOT EXISTS idx_targets_request ON request_targets(request_id);
     CREATE INDEX IF NOT EXISTS idx_targets_holder ON request_targets(holder_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_targets_req_holder ON request_targets(request_id, holder_id);
+    CREATE INDEX IF NOT EXISTS idx_targets_holder_status ON request_targets(holder_id, status);
+    CREATE INDEX IF NOT EXISTS idx_requests_status_created ON requests(status, created_at);
   `);
 
   // Safe idempotent migration for pre-existing DB files
@@ -112,7 +116,17 @@ function createSchema(db: Database.Database): void {
 
 export function seedDatabase(db: Database.Database, forceReset = false): void {
   const holderCount = (db.prepare('SELECT COUNT(*) as count FROM holders').get() as { count: number }).count;
-  if (holderCount > 0 && !forceReset) {
+  const partCount = (db.prepare('SELECT COUNT(*) as count FROM parts').get() as { count: number }).count;
+  const stockCount = (db.prepare('SELECT COUNT(*) as count FROM stock').get() as { count: number }).count;
+  const settingCount = (db.prepare('SELECT COUNT(*) as count FROM settings').get() as { count: number }).count;
+
+  const isFullySeeded =
+    holderCount >= SEED_HOLDERS.length &&
+    partCount >= SEED_PARTS.length &&
+    stockCount >= SEED_STOCK.length &&
+    settingCount >= SEED_SETTINGS.length;
+
+  if (isFullySeeded && !forceReset) {
     return;
   }
 
@@ -130,7 +144,7 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
     }
 
     const insertHolder = db.prepare(`
-      INSERT INTO holders (
+      INSERT OR IGNORE INTO holders (
         id, name, type, estate, lat, lng, trust_score, verified,
         avg_response_min, contact_phone, contact_hidden, simulated
       ) VALUES (
@@ -148,7 +162,7 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
     }
 
     const insertPart = db.prepare(`
-      INSERT INTO parts (id, canonical_code, family, name, specs_json, simulated)
+      INSERT OR IGNORE INTO parts (id, canonical_code, family, name, specs_json, simulated)
       VALUES (@id, @canonical_code, @family, @name, @specs_json, @simulated)
     `);
     for (const p of SEED_PARTS) {
@@ -163,7 +177,7 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
     }
 
     const insertStock = db.prepare(`
-      INSERT INTO stock (
+      INSERT OR IGNORE INTO stock (
         id, holder_id, part_id, raw_name, qty, unit, condition,
         surplus_only, last_confirmed_at, source, simulated
       ) VALUES (
@@ -189,7 +203,7 @@ export function seedDatabase(db: Database.Database, forceReset = false): void {
     }
 
     const insertSetting = db.prepare(`
-      INSERT OR REPLACE INTO settings (key, value) VALUES (@key, @value)
+      INSERT OR IGNORE INTO settings (key, value) VALUES (@key, @value)
     `);
     for (const setting of SEED_SETTINGS) {
       insertSetting.run(setting);
