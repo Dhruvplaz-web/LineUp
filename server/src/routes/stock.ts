@@ -53,6 +53,7 @@ interface StockJoinedRow {
   surplus_only: number;
   last_confirmed_at: string;
   source: StockSource;
+  human_confirmed: number;
   simulated: number;
   canonical_code: string | null;
   part_name: string | null;
@@ -169,6 +170,7 @@ function formatStockRow(r: StockJoinedRow) {
     surplusOnly: Boolean(r.surplus_only),
     lastConfirmedAt: r.last_confirmed_at,
     source: r.source,
+    humanConfirmed: Boolean(r.human_confirmed),
     simulated: Boolean(r.simulated),
     canonicalCode: r.canonical_code,
     partName: r.part_name,
@@ -232,8 +234,8 @@ stockRouter.post('/holders/:id/stock', (req: Request, res: Response) => {
     `
     INSERT INTO stock (
       id, holder_id, part_id, raw_name, qty, unit, condition,
-      surplus_only, last_confirmed_at, source, simulated
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 1)
+      surplus_only, last_confirmed_at, source, human_confirmed, simulated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 1, 1)
   `
   ).run(
     id,
@@ -269,7 +271,7 @@ stockRouter.post('/stock/:id/confirm', (req: Request, res: Response) => {
   const nowIso = new Date().toISOString();
 
   const info = db
-    .prepare('UPDATE stock SET last_confirmed_at = ? WHERE id = ?')
+    .prepare('UPDATE stock SET last_confirmed_at = ?, human_confirmed = 1 WHERE id = ?')
     .run(nowIso, stockId);
 
   if (info.changes === 0) {
