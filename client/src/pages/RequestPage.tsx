@@ -314,8 +314,16 @@ export function RequestPage() {
         )}
 
         {reqData.status === 'expired' && (
-          <div className="p-3 rounded border border-red-200 bg-red-50 text-red-900 text-sm">
-            All pinged holders declined this request. Try searching again to reach other nearby units.
+          <div className="p-4 rounded border border-red-200 bg-red-50 text-red-900 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span>
+              All pinged holders declined this request. Try searching again to reach other nearby units or equivalents.
+            </span>
+            <Link
+              to={`/results?${new URLSearchParams({ q: reqData.partQuery, estate: 'Hingna', urgency: reqData.urgency }).toString()}`}
+              className="inline-flex items-center justify-center min-h-[40px] px-3 rounded bg-text-primary text-surface-elevated text-xs font-semibold shrink-0"
+            >
+              Search again
+            </Link>
           </div>
         )}
       </section>
