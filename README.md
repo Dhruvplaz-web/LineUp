@@ -1,120 +1,97 @@
 # PartRescue
 
-A line-down spare parts rescue network for **MIDC Hingna, Nagpur**. When a factory line stops because one small part (bearing, belt, sensor, valve, or motor) is missing, PartRescue helps a maintenance engineer find who nearby holds it — or a safe equivalent — in under a minute, and ping the top 3 holders at once.
+A line-down spare parts rescue network for **MIDC Hingna, Nagpur** (`Junction 2027` — Problem 2: *The Missing Spare Part*). When a factory line stops because a bearing, belt, sensor, valve, or motor fails, PartRescue helps a maintenance engineer find who nearby holds it — or a conditional equivalent — and ping the top 3 distinct holders at once.
 
-> **All seed data is fictional and labeled `Simulated data` in the UI.** Courier ETAs and rupee savings are simulated estimates.
-
----
-
-## Stack
-
-- **Monorepo**: `/client` and `/server` (npm workspaces)
-- **Client**: React 19, Vite, TypeScript, React Router, Tailwind CSS v4, Leaflet (`react-leaflet` + OpenStreetMap tiles)
-- **Server**: Node.js (22 LTS), Express 5, TypeScript, SQLite (`better-sqlite3`, auto-created & auto-seeded on first run), `zod`, `multer` 2.x, `papaparse`
-- **Tests**: Vitest (`19` unit & integration tests for the deterministic matcher & ranking)
-- **Deploy**: Single service — Express serves both `/api/*` and the built `client/dist` SPA.
-- **Optional AI**: Off by default. If `ANTHROPIC_API_KEY` is set, an `Explain` button appears on search results. Part identity and ranking are **always** decided by deterministic rules.
+> **All seed data is fictional and labeled `Simulated data` in the UI.** Courier ETAs, baselines, and rupee savings are estimates labeled **`Assumption`** or **`Estimated`**.
 
 ---
 
-## Quick Start
+## Architecture (Single-Service Deploy)
 
-Requires **Node.js 22 LTS** (recommended for `better-sqlite3` prebuilt binaries).
-
-```bash
-npm install
-npm test
-npm run build
-npm start
+```text
+Browser (React 19 + Vite + Tailwind v4 + Leaflet + react-qr-code)
+  ├── /                HomePage (text / Web Speech en-IN, hi-IN, mr-IN / LINE DOWN / estate)
+  ├── /results         ResultsPage (URL-first, AbortController, G/A/R fitment, Score math, Map)
+  ├── /request/:id     RequestPage (3s polling, timer, expand +5 wave, Gate-Pass QR, wa.me)
+  ├── /holder          HolderPage (inbox, dispatch terms, add item, CSV/paste preview, confirm)
+  ├── /admin           AdminPage (6 KPIs, median+mean, SVG charts, assumptions, cluster risk)
+  └── /about           AboutPage (5 constraints + pilot plan)
+            │   X-Persona-Id (demo only: engineer | holder | admin)
+            ▼
+Express 5 Server (Node.js 22 LTS + TypeScript + zod + multer 2.x + papaparse)
+  ├── /api/health, /api/search, /api/explain (optional, OFF by default)
+  ├── /api/holders, /api/requests, /api/requests/:id/respond, /api/requests/:id/expand
+  ├── /api/holders/:id/stock, /api/stock/:id/confirm, /stock/upload & /commit
+  ├── /api/impact, /api/settings/downtime-cost, /api/settings/baseline-hours, /api/cluster-risk, /api/demo/reset
+  └── SPA fallback (/* -> client/dist/index.html, dotfiles: 'allow')
+            ▼
+SQLite (better-sqlite3 · WAL mode · foreign_keys=ON · busy_timeout=5000)
 ```
 
-Open `http://localhost:3001`.
+---
 
-For local development with hot reload (Vite proxies `/api` to `http://localhost:3001`):
+## Quick Start (Requires Node.js 22 LTS)
 
-```bash
+```powershell
+# If system Node differs, switch to 22 LTS first:
+fnm use 22
+
+npm install
+npm test        # 31 passing tests across 4 Vitest suites
+npm run build   # tsc (server) + tsc -b && vite build (client)
+npm start       # http://localhost:3001
+```
+
+For hot-reload development (Vite `:5173` proxies `/api` to `:3001`):
+
+```powershell
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Demo walkthrough & recovery steps: see [docs/demo.md](./docs/demo.md).  
+Metric definitions & zero-denominator rules: see [docs/METRICS.md](./docs/METRICS.md).
 
 ---
 
-## Demo Walkthrough
+## Five Problem Constraints → Features & Files
 
-1. **Swap-safety search (`/`)**: As **Engineer**, keep **LINE DOWN** ON, location **MIDC Hingna**, and search `6205 2rs bearing` (or click the chip).
-   - Sees `Vidarbha Bearing & Mill Supply` (~3.0 km) ranked #1 with `6205-ZZ` and a **Swap-safety** card explaining why `2RS` vs `ZZ` must be verified (friction, heat, shaft RPM).
-   - Sees `Laxmi Wire & Fasteners (Closed Unit)` (~9.0 km) holding an exact `6205-2RS`. No exact `6205-2RS` exists within 5 km.
-   - All contact numbers are masked as `Hidden until accepted`.
-2. **Urgent fan-out (`/results` → `/request/:id`)**: Click **Send urgent request to top 3**. Live status polls every 3 s with a **minutes to first quote** timer.
-3. **First accept wins (`/holder`)**: Switch to **Holder** (or follow the link on `/request/:id`), enter an ETA, and click **Accept & share phone**.
-   - First holder to accept wins; the other 2 targets become `no_response` (closed); `first_quote_at` is recorded; the winning holder's phone is revealed to the engineer.
-4. **Messy CSV import (`/holder`)**: Click **Sample messy CSV**, upload the file, inspect the detected columns, canonical mappings, and per-row confidence scores, then click **Commit selected rows**.
-5. **Impact & cluster risk (`/admin`)**: See updated **minutes to first quote**, **request-to-part time**, **hidden-stock hit rate**, **holder response rate**, **downtime hours saved**, and adjust the **₹/hour assumption** slider. Review **Cluster Risk** (demanded parts with `<= 1` holder within 10 km). Use **Reset demo data** to reseed.
-
----
-
-## Architecture
-
-```text
-partrescue/
-├── package.json              # Workspace root (dev, build, start, test)
-├── Dockerfile                # Multi-stage single-service container build
-├── render.yaml               # One-click Render deployment spec
-├── .env.example
-├── server/
-│   └── src/
-│       ├── index.ts          # Express app, X-Persona-Id header, SPA fallback
-│       ├── db.ts             # SQLite schema + idempotent auto-seed
-│       ├── seed/data.ts      # 18 fictional holders, 28 parts, 60 messy stock rows
-│       ├── matcher/          # Pure deterministic functions + 19 Vitest tests
-│       │   ├── bearingTable.ts
-│       │   ├── normalize.ts
-│       │   ├── fuzzy.ts
-│       │   ├── findMatches.ts
-│       │   └── rank.ts
-│       ├── lib/searchService.ts
-│       └── routes/
-│           ├── search.ts     # GET /api/search, POST /api/explain (optional)
-│           ├── requests.ts   # GET /api/holders, POST/GET /api/requests, respond
-│           ├── stock.ts      # GET/POST stock, confirm, CSV upload preview/commit
-│           └── admin.ts      # GET /api/impact, cluster-risk, settings, demo/reset
-└── client/
-    └── src/
-        ├── App.tsx
-        ├── context/PersonaContext.tsx
-        ├── components/       # Layout, ResultsMap (Leaflet), ErrorBoundary
-        └── pages/            # Home, Results, Request, Holder, Admin, About
-```
-
----
-
-## Constraint-to-Feature Map
-
-| Constraint | Feature |
-|---|---|
-| Imperfect data | Deterministic `normalize` / `parseBearing`, typo map, brand aliases, mixed units, messy CSV preview-then-commit with confidence scores |
-| Urgency | `LINE DOWN` weighting, top-3 distinct holder fan-out, live `minutes to first quote` timer, first-accept-wins transaction |
-| Start small | Estate selector (default Hingna, no GPS required), 5–15 holder pilot plan before expanding |
-| Trust & privacy | Surplus-only listings, phone numbers masked across search and non-winning targets, revealed only upon acceptance |
-| Measurable impact | Impact dashboard with 6 core metrics, adjustable ₹/hour assumption slider, cluster-risk view |
+| Constraint | Feature | Primary Files |
+|---|---|---|
+| **Imperfect data** | Deterministic `normalize`/`parseBearing` (`SKF`/`FAG`/`NSK`/`NTN`/`Timken` suffixes, Devanagari digits, Indic terms, typos), messy CSV upload **and** WhatsApp/Excel paste-text preview-then-commit | `server/src/matcher/*`, `server/src/routes/stock.ts`, `client/src/pages/HolderPage.tsx` |
+| **Urgency** | `LINE DOWN` weighting, top-3 distinct fan-out, two-tier expand (`+5`), atomic first-accept-wins (`409` on race), live `minutes to first quote` timer, `GP-XXXXX` Gate-Pass + `PK-XXXX` QR | `server/src/matcher/rank.ts`, `server/src/routes/requests.ts`, `client/src/pages/RequestPage.tsx` |
+| **Start small** | Estate selector (default Hingna, no GPS required), `MIHAN` SEZ gate-exit warning, 5–15 holder pilot plan | `client/src/pages/HomePage.tsx`, `server/src/lib/searchService.ts`, `client/src/pages/AboutPage.tsx` |
+| **Trust & privacy** | Surplus-only listings, phone masked on `/api/search` & non-winning targets (revealed only on accept), freshness badges (`G/A/R`), `Score math` drawer, `Needs confirm` nudge | `server/src/routes/requests.ts`, `client/src/pages/ResultsPage.tsx`, `client/src/pages/HolderPage.tsx` |
+| **Measurable impact** | 6 KPIs (mean + median first quote, auto-closed excluded from response rate, `null` → `"No data yet"`), 2 accessible SVG charts, adjustable `₹/hr` & baseline-hours sliders, cluster risk + unmet demand | `server/src/routes/admin.ts`, `client/src/pages/AdminPage.tsx`, `docs/METRICS.md` |
 
 ---
 
 ## Environment Variables
 
-See [.env.example](.env.example):
-
+See [.env.example](./.env.example):
 - `PORT` (default `3001`)
 - `DATABASE_PATH` (default `./server/data/partrescue.db`)
-- `ANTHROPIC_API_KEY` (optional — enables the `Explain` button on `/results`; off by default)
+- `ANTHROPIC_API_KEY` *(optional — enables `Explain` on `/results`; OFF by default; AI never decides identity or ranking)*
+
+---
+
+## Deployment Notes & Honest Risks
+
+- **Free-tier ephemeral filesystem (Render):** SQLite data resets on redeploy/restart. Auto-seeding restores the demo cleanly, **but live user data requires a persistent disk (paid plan) or managed DB**.
+- **Cold starts:** Free Render web services spin down after 15 min idle (~60 s wake-up). Pre-warm `/api/health` before any live demo.
+- **SQLite WAL single-writer:** Ideal for a single-estate pilot on local disk; **do not** run on NFS/SMB or multi-instance horizontal scaling. For backups, use SQLite Online Backup API or `VACUUM INTO`, never raw `cp` on a live WAL DB.
+- **Docker:** `Dockerfile` uses multi-stage `node:22-bookworm-slim` and `.dockerignore` excludes `.env`, `*.db*`, `node_modules`, and `dist`. *Status:* local `docker build` was **unverified** in this environment because the Docker Desktop daemon was not running.
 
 ---
 
 ## Known Limitations
 
-- **Demo persona header is NOT real authentication**: The server trusts the `X-Persona-Id` header (`engineer` | `holder` | `admin`) sent from `localStorage`. There is no login, password, OTP, or session verification.
-- **All data is simulated**: The 18 holders, 60 stock rows, phone numbers, trust scores, and courier ETAs are fictional.
-- **No external integrations**: No payments, escrow, courier dispatch API, or WhatsApp integration. Courier ETA is simulated from Haversine distance.
-- **Optional AI**: Disabled unless `ANTHROPIC_API_KEY` is provided. Even when enabled, AI only explains deterministic matches and never decides identity or ranking.
-- **Browser voice input**: Depends on Web Speech API support (`en-IN` / `hi-IN` / `mr-IN`); browsers without support fall back cleanly to typing.
+- **Demo auth only:** `X-Persona-Id` (`engineer` | `holder` | `admin`) stored in `localStorage` is **NOT** real authentication or access control.
+- **Simulated data & estimates:** All 18 holders, 60 stock rows, phone numbers, courier ETAs, and savings are fictional/simulated estimates.
+- **No external integrations:** No payments, escrow, courier dispatch API, or WhatsApp Cloud API (`wa.me` opens a pre-filled draft message).
+- **Dependency notes:** `npm audit` flags 1 high prod advisory (`zod <4.6.6`, `GHSA-mrhx-c7xc-m3w5`; breaking fix `zod@4.6.7`, not forced) and 3 dev advisories. `server/package.json` pairs `multer@^2.5.0` with `@types/multer@^1.4.12`.
+- **Bundle note:** Main client chunk is `~557 kB` minified (`~166 kB` gzipped) due to Leaflet + `react-qr-code`.
+- **Browser voice:** Depends on Web Speech API (`en-IN`/`hi-IN`/`mr-IN`); falls back cleanly to typing.
+
+## Licence & Attribution
+
+Third-party dependency licences and research attribution are recorded in [research/LICENCE_LEDGER.md](./research/LICENCE_LEDGER.md) and [research/THIRD_PARTY_NOTICES.md](./research/THIRD_PARTY_NOTICES.md). Zero code was copied from unlicensed or AGPL repositories.
