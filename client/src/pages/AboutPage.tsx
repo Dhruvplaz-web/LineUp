@@ -47,13 +47,13 @@ export function AboutPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="bg-surface-elevated border border-border rounded-lg p-6 space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-accent">About PartRescue</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-accent">About LineUp</p>
         <h1 className="text-2xl font-bold tracking-tight">
           A line-down spare parts rescue network for MIDC Hingna, Nagpur
         </h1>
         <p className="text-sm text-text-muted">
           When a factory line stops over a missing bearing, belt, sensor, or valve, the same part
-          often sits idle minutes away. PartRescue helps maintenance engineers locate it safely in
+          often sits idle minutes away. LineUp helps maintenance engineers locate it safely in
           under a minute.
         </p>
       </div>

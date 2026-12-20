@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: partrescue
+    name: lineup
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:

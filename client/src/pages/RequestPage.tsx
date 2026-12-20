@@ -257,7 +257,7 @@ export function RequestPage() {
           const waDigits = holder.contactPhone.replace(/\D/g, '');
           const waTarget = waDigits.length === 10 ? `91${waDigits}` : waDigits;
           const handoffMsg = [
-            `PartRescue Emergency Dispatch (${gatePassId} · Pickup ${pickupCode})`,
+            `LineUp Emergency Dispatch (${gatePassId} · Pickup ${pickupCode})`,
             `Part: ${holder.canonicalCode ?? reqData.partQuery} (Qty ${holder.qty ?? 1} ${holder.unit ?? 'pcs'})`,
             `From: ${holder.holderName} (${holder.estate})`,
             `Terms: ${termsLabel}`,
@@ -463,7 +463,7 @@ export function RequestPage() {
             <div className="bg-text-primary text-surface-elevated p-5 flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-                  PartRescue · MIDC Hingna Emergency Dispatch
+                  LineUp · MIDC Hingna Emergency Dispatch
                 </p>
                 <h2 id="gate-pass-title" className="text-xl font-bold mt-1">
                   Returnable / Emergency Gate-Pass
@@ -528,7 +528,7 @@ export function RequestPage() {
                 </div>
                 <div className="p-2 bg-white border border-border rounded shrink-0 flex flex-col items-center gap-1">
                   <QRCode
-                    value={`PARTRESCUE|${reqData.gatePassId ?? reqData.id}|${reqData.pickupCode ?? reqData.id.slice(-4).toUpperCase()}|${reqData.id}`}
+                    value={`LINEUP|${reqData.gatePassId ?? reqData.id}|${reqData.pickupCode ?? reqData.id.slice(-4).toUpperCase()}|${reqData.id}`}
                     size={88}
                     level="M"
                   />
