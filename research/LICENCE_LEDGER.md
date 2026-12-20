@@ -48,7 +48,7 @@
 | `gumyr/cq_warehouse` | https://github.com/gumyr/cq_warehouse | `Apache-2.0` | **NOT USED** | Python CAD library; wrong stack. |
 | `kurisuu6/bearing-dt-rag-llm` | https://github.com/kurisuu6/bearing-dt-rag-llm | `NONE` | **IDEA ONLY** | Unlicensed RAG experiment. |
 | `soldair/node-qrcode` (npm v1.5.4) | https://github.com/soldair/node-qrcode | `MIT` | **NOT ADDED** | Larger than `react-qr-code`; deferred. |
-| `react-qr-code` (npm v2.2.0) | https://www.npmjs.com/package/react-qr-code | `MIT` | **CANDIDATE (19.5 KB)** | Evaluable for Gate-Pass pickup QR verification — zero heavy deps. |
+| `react-qr-code` (npm v2.2.0) | https://www.npmjs.com/package/react-qr-code | `MIT` | **USED (client)** | Added in v2 for offline SVG QR handover code on Gate-Pass modal (`19.5 KB` unpacked; deps: `prop-types`, `qrcode-generator`). |
 | `qrcode.react` (npm v4.2.0) | https://www.npmjs.com/package/qrcode.react | `ISC` | **NOT ADDED** | `react-qr-code` is smaller (`19.5 KB` vs `112.3 KB`). |
 | `@indic-transliteration/sanscript` (npm v2.0.0) | https://github.com/indic-transliteration/sanscript.js | `MIT` | **NOT ADDED** | `629.5 KB` unpacked; our tiny deterministic Indic map covers core part words with 0 KB deps. |
 | `flexsearch` (npm v0.8.212) | https://www.npmjs.com/package/flexsearch | `Apache-2.0` | **NOT ADDED** | `2.28 MB` unpacked; overkill at pilot scale. |

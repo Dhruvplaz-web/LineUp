@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import QRCode from 'react-qr-code';
 import {
   AlertCircle,
   AlertTriangle,
@@ -252,10 +253,11 @@ export function RequestPage() {
             ? DISPATCH_TERMS_LABELS[reqData.dispatchTerms]
             : DISPATCH_TERMS_LABELS.loan_48h;
           const gatePassId = reqData.gatePassId ?? `GP-${reqData.id.slice(-5).toUpperCase()}`;
+          const pickupCode = reqData.pickupCode ?? `PK-${reqData.id.slice(-4).toUpperCase()}`;
           const waDigits = holder.contactPhone.replace(/\D/g, '');
           const waTarget = waDigits.length === 10 ? `91${waDigits}` : waDigits;
           const handoffMsg = [
-            `PartRescue Emergency Dispatch (${gatePassId})`,
+            `PartRescue Emergency Dispatch (${gatePassId} · Pickup ${pickupCode})`,
             `Part: ${holder.canonicalCode ?? reqData.partQuery} (Qty ${holder.qty ?? 1} ${holder.unit ?? 'pcs'})`,
             `From: ${holder.holderName} (${holder.estate})`,
             `Terms: ${termsLabel}`,
@@ -270,9 +272,14 @@ export function RequestPage() {
                   <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
                   Holder confirmed! Contact revealed.
                 </div>
-                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white border border-green-300 text-green-900">
-                  Gate-Pass: {gatePassId}
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white border border-green-300 text-green-900">
+                    {gatePassId}
+                  </span>
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-text-primary text-surface-elevated">
+                    Pickup: {pickupCode}
+                  </span>
+                </div>
               </div>
               <div className="space-y-0.5">
                 <p className="text-base font-bold text-text-primary">{holder.holderName}</p>
@@ -506,11 +513,26 @@ export function RequestPage() {
                 </div>
               </div>
 
-              <div className="border border-dashed border-zinc-400 rounded p-3 text-xs space-y-3">
-                <p className="font-semibold uppercase text-text-muted">Security gate clearance sign-off</p>
-                <div className="grid grid-cols-2 gap-4 pt-4">
-                  <div className="border-t border-zinc-400 pt-1 text-text-muted">Storekeeper / Issuer</div>
-                  <div className="border-t border-zinc-400 pt-1 text-text-muted">Runner / Receiving Engineer</div>
+              <div className="flex flex-wrap items-center justify-between gap-4 border border-dashed border-zinc-400 rounded p-3 text-xs">
+                <div className="space-y-3 flex-1 min-w-[200px]">
+                  <div>
+                    <p className="font-semibold uppercase text-text-muted">Pickup handover code</p>
+                    <p className="font-mono text-lg font-bold text-text-primary tracking-wider">
+                      {reqData.pickupCode ?? `PK-${reqData.id.slice(-4).toUpperCase()}`}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 pt-3">
+                    <div className="border-t border-zinc-400 pt-1 text-text-muted">Storekeeper / Issuer</div>
+                    <div className="border-t border-zinc-400 pt-1 text-text-muted">Runner / Receiving Engineer</div>
+                  </div>
+                </div>
+                <div className="p-2 bg-white border border-border rounded shrink-0 flex flex-col items-center gap-1">
+                  <QRCode
+                    value={`PARTRESCUE|${reqData.gatePassId ?? reqData.id}|${reqData.pickupCode ?? reqData.id.slice(-4).toUpperCase()}|${reqData.id}`}
+                    size={88}
+                    level="M"
+                  />
+                  <span className="text-[10px] font-mono text-text-muted">Scan at gate</span>
                 </div>
               </div>
 

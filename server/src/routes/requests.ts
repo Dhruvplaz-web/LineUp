@@ -33,6 +33,7 @@ interface RequestRow {
   delivered_at: string | null;
   dispatch_terms: string | null;
   gate_pass_id: string | null;
+  pickup_code: string | null;
   simulated: number;
   matched_canonical_code: string | null;
 }
@@ -137,6 +138,7 @@ function formatRequestResponse(requestId: string) {
     deliveredAt: reqRow.delivered_at,
     dispatchTerms: reqRow.dispatch_terms,
     gatePassId: reqRow.gate_pass_id,
+    pickupCode: reqRow.pickup_code,
     simulated: Boolean(reqRow.simulated),
     targets,
     acceptedHolder: acceptedTarget,
@@ -402,6 +404,7 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
       const finalEta = etaMin ?? targetRow.eta_min ?? 20;
       const finalTerms = dispatchTerms ?? 'loan_48h';
       const gatePassId = `GP-${crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5)}`;
+      const pickupCode = `PK-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       // First accept wins: close all other pinged targets as no_response
       db.prepare(
         `UPDATE request_targets SET status = 'accepted', responded_at = ?, eta_min = ? WHERE id = ?`
@@ -419,10 +422,11 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
             accepted_at = ?,
             dispatch_terms = ?,
             gate_pass_id = ?,
+            pickup_code = ?,
             first_quote_at = COALESCE(first_quote_at, ?)
         WHERE id = ?
       `
-      ).run(holderId, nowIso, finalTerms, gatePassId, nowIso, requestId);
+      ).run(holderId, nowIso, finalTerms, gatePassId, pickupCode, nowIso, requestId);
     } else {
       db.prepare(
         `UPDATE request_targets SET status = 'declined', responded_at = ? WHERE id = ?`

@@ -199,6 +199,7 @@ export interface RequestResponse {
   deliveredAt: string | null;
   dispatchTerms: DispatchTerms | null;
   gatePassId: string | null;
+  pickupCode: string | null;
   simulated: boolean;
   targets: RequestTargetItem[];
   acceptedHolder: RequestTargetItem | null;

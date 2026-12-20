@@ -70,6 +70,7 @@ function createSchema(db: Database.Database): void {
       delivered_at TEXT,
       dispatch_terms TEXT,
       gate_pass_id TEXT,
+      pickup_code TEXT,
       simulated INTEGER NOT NULL DEFAULT 1
     );
 
@@ -103,6 +104,9 @@ function createSchema(db: Database.Database): void {
   }
   if (!colNames.has('gate_pass_id')) {
     db.exec('ALTER TABLE requests ADD COLUMN gate_pass_id TEXT');
+  }
+  if (!colNames.has('pickup_code')) {
+    db.exec('ALTER TABLE requests ADD COLUMN pickup_code TEXT');
   }
 }
 
