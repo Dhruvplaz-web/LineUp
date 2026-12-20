@@ -81,7 +81,8 @@ export function HolderPage() {
   const [addingItem, setAddingItem] = useState(false);
   const [addFeedback, setAddFeedback] = useState<string | null>(null);
 
-  // CSV preview/commit state
+  // CSV / Paste preview/commit state
+  const [pastedText, setPastedText] = useState('');
   const [csvPreview, setCsvPreview] = useState<CsvPreviewResponse | null>(null);
   const [csvRows, setCsvRows] = useState<CsvPreviewRow[]>([]);
   const [csvBusy, setCsvBusy] = useState(false);
@@ -296,6 +297,36 @@ export function HolderPage() {
       setCsvRows(json.rows);
     } catch (err) {
       setCsvMessage({ kind: 'err', text: (err as Error).message || 'Could not parse CSV file.' });
+    } finally {
+      setCsvBusy(false);
+    }
+  }
+
+  async function handlePastePreview() {
+    if (!selectedHolderId || !pastedText.trim()) return;
+    setCsvBusy(true);
+    setCsvMessage(null);
+    setCsvPreview(null);
+    setCsvRows([]);
+    try {
+      const trimmed = pastedText.trim();
+      const firstLine = trimmed.split(/\r?\n/)[0] ?? '';
+      const hasHeader = /(item|part|desc|name|material|qty|quantity|uom)/i.test(firstLine);
+      const csv = hasHeader ? trimmed : `Item Desc,Qty Avail\n${trimmed}`;
+      const res = await apiFetch(
+        `/api/holders/${encodeURIComponent(selectedHolderId)}/stock/upload`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ csv }),
+        }
+      );
+      const json = (await res.json()) as CsvPreviewResponse & { error?: string };
+      if (!res.ok) throw new Error(json.error ?? `Preview failed (HTTP ${res.status})`);
+      setCsvPreview(json);
+      setCsvRows(json.rows);
+    } catch (err) {
+      setCsvMessage({ kind: 'err', text: (err as Error).message || 'Could not preview pasted text.' });
     } finally {
       setCsvBusy(false);
     }
@@ -686,6 +717,28 @@ export function HolderPage() {
               }}
             />
           </label>
+
+          <div className="pt-2 border-t border-border space-y-2">
+            <label htmlFor="paste-stock-lines" className="block text-xs font-medium text-text-muted">
+              Or paste messy WhatsApp / Excel lines (preview before saving)
+            </label>
+            <textarea
+              id="paste-stock-lines"
+              rows={3}
+              value={pastedText}
+              onChange={(e) => setPastedText(e.target.value)}
+              placeholder={"SKF 6205 2RSH bearing, 4 pcs\nNBC 6204 rs berng, 3 nos\nपट्टा A ४२, 2"}
+              className="w-full p-2.5 rounded border border-border bg-surface text-xs font-mono text-text-primary placeholder:text-text-muted"
+            />
+            <button
+              type="button"
+              disabled={csvBusy || !pastedText.trim()}
+              onClick={() => void handlePastePreview()}
+              className="w-full min-h-[40px] rounded border border-border bg-surface hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold cursor-pointer"
+            >
+              {csvBusy ? 'Parsing…' : 'Preview pasted lines'}
+            </button>
+          </div>
 
           {csvMessage && (
             <div
