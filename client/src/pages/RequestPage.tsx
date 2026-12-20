@@ -7,12 +7,20 @@ import {
   CheckCircle2,
   Clock,
   Lock,
+  MapPin,
+  MinusCircle,
   Phone,
   RefreshCw,
-  XCircle,
 } from 'lucide-react';
 import { usePersona } from '../context/PersonaContext';
-import { HOLDER_TYPE_LABELS, type RequestResponse, type TargetStatus } from '../types';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { RequestMap } from '../components/RequestMap';
+import {
+  HOLDER_TYPE_LABELS,
+  type RequestResponse,
+  type RequestStatus,
+  type TargetStatus,
+} from '../types';
 
 function formatDuration(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -21,36 +29,89 @@ function formatDuration(ms: number): string {
   return `${min}:${String(sec).padStart(2, '0')}`;
 }
 
-function TargetBadge({ status }: { status: TargetStatus }) {
-  if (status === 'accepted') {
+function getChipStatus(status: TargetStatus): 'Pinged' | 'Accepted' | 'Closed' {
+  if (status === 'accepted') return 'Accepted';
+  if (status === 'pinged') return 'Pinged';
+  return 'Closed';
+}
+
+function TargetChip({ status }: { status: TargetStatus }) {
+  const label = getChipStatus(status);
+  if (label === 'Accepted') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-200">
-        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300 shrink-0">
+        <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" />
         Accepted
       </span>
     );
   }
-  if (status === 'declined') {
+  if (label === 'Closed') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-red-50 text-red-900 border border-red-200">
-        <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-        Declined
-      </span>
-    );
-  }
-  if (status === 'no_response') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-surface text-text-muted border border-border">
-        Closed (another holder accepted)
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-surface text-text-muted border border-border shrink-0">
+        <MinusCircle className="w-3.5 h-3.5" aria-hidden="true" />
+        Closed
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300">
-      <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-      Pinged · waiting
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shrink-0">
+      <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+      Pinged
     </span>
   );
+}
+
+function RequestStatusBadge({ status }: { status: RequestStatus }) {
+  if (status === 'accepted') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300">
+        <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" />
+        Accepted
+      </span>
+    );
+  }
+  if (status === 'open') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300">
+        <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+        Open
+      </span>
+    );
+  }
+  if (status === 'expired') {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-surface text-text-muted border border-border">
+        <MinusCircle className="w-3.5 h-3.5" aria-hidden="true" />
+        Expired
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-surface text-text-muted border border-border">
+      <MinusCircle className="w-3.5 h-3.5" aria-hidden="true" />
+      Cancelled
+    </span>
+  );
+}
+
+function getLiveStatusSummary(reqData: RequestResponse): string {
+  const pingedCount = reqData.targets.filter((t) => t.status === 'pinged').length;
+  if (reqData.status === 'accepted' && reqData.acceptedHolder) {
+    const etaPart =
+      reqData.acceptedHolder.etaMin !== null
+        ? `ETA ~${reqData.acceptedHolder.etaMin} min`
+        : 'ETA pending';
+    return `Accepted by ${reqData.acceptedHolder.holderName} (${etaPart}). Contact phone number is now revealed.`;
+  }
+  if (reqData.status === 'open') {
+    return `Waiting for first quote from ${pingedCount} pinged ${
+      pingedCount === 1 ? 'holder' : 'holders'
+    }. Auto-refreshing every 3 seconds.`;
+  }
+  if (reqData.status === 'expired') {
+    return 'Request closed: all pinged holders declined.';
+  }
+  return 'Request cancelled.';
 }
 
 export function RequestPage() {
@@ -105,30 +166,60 @@ export function RequestPage() {
 
   if (loading) {
     return (
-      <div className="max-w-3xl mx-auto space-y-4 animate-pulse" aria-busy="true">
-        <div className="h-28 bg-surface-elevated border border-border rounded-lg" />
-        <div className="h-48 bg-surface-elevated border border-border rounded-lg" />
+      <div
+        className="max-w-5xl mx-auto space-y-4 motion-safe:animate-pulse"
+        aria-busy="true"
+        aria-label="Loading request status"
+      >
+        <div className="flex items-center justify-between">
+          <div className="h-11 w-32 rounded bg-surface-elevated border border-border" />
+          <div className="h-5 w-36 rounded bg-surface-elevated border border-border" />
+        </div>
+        <div className="h-44 rounded-lg bg-surface-elevated border border-border p-5 space-y-3">
+          <div className="h-4 w-40 rounded bg-surface" />
+          <div className="h-12 w-36 rounded bg-surface" />
+          <div className="h-5 w-64 rounded bg-surface" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 rounded-lg bg-surface-elevated border border-border p-5 space-y-3">
+            <div className="h-5 w-44 rounded bg-surface" />
+            {[1, 2, 3].map((item) => (
+              <div key={item} className="h-20 rounded bg-surface border border-border" />
+            ))}
+          </div>
+          <div className="lg:col-span-5 h-[360px] rounded-lg bg-surface-elevated border border-border" />
+        </div>
       </div>
     );
   }
 
   if (error || !reqData) {
     return (
-      <div className="max-w-3xl mx-auto p-6 rounded-lg border border-red-200 bg-red-50 text-red-900 space-y-3">
+      <div
+        role="alert"
+        className="max-w-3xl mx-auto p-6 rounded-lg border-2 border-border bg-surface-elevated text-text-primary space-y-4"
+      >
         <div className="flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-sm font-semibold">{error ?? 'Request not found'}</p>
+          <AlertCircle className="w-5 h-5 text-accent shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1 min-w-0">
+            <h1 className="font-display text-lg font-bold">Could not load rescue request</h1>
+            <p className="text-sm text-text-muted">{error ?? 'Request not found'}</p>
+          </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => void fetchRequest(undefined, false)}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold underline cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover text-white text-sm font-semibold cursor-pointer transition-colors motion-reduce:transition-none"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             Retry
           </button>
-          <Link to="/" className="text-sm font-medium underline">
+          <Link
+            to="/"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded border border-border bg-surface text-sm font-semibold text-text-primary hover:bg-zinc-200 transition-colors motion-reduce:transition-none"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             Back to search
           </Link>
         </div>
@@ -138,96 +229,165 @@ export function RequestPage() {
 
   const createdMs = Date.parse(reqData.createdAt);
   const firstQuoteMs = reqData.firstQuoteAt ? Date.parse(reqData.firstQuoteAt) : null;
-  const elapsedMs = (firstQuoteMs ?? nowMs) - createdMs;
+  const elapsedMs = Math.max(0, (firstQuoteMs ?? nowMs) - createdMs);
+  const timerFrozen = firstQuoteMs !== null;
   const targetWindowMs = 15 * 60 * 1000;
   const remainingMs = Math.max(0, targetWindowMs - (nowMs - createdMs));
+  const acceptedHolder =
+    reqData.status === 'accepted' &&
+    reqData.acceptedHolder &&
+    !reqData.acceptedHolder.contactHidden
+      ? reqData.acceptedHolder
+      : null;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4">
+    <div className="max-w-5xl mx-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text-primary min-h-[40px]"
+          className="inline-flex items-center gap-2 text-sm font-medium text-text-muted hover:text-text-primary min-h-[44px] px-1"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           New search
         </Link>
-        <span className="text-xs font-mono text-text-muted">Request ID: {reqData.id}</span>
+        <div className="flex items-center gap-2 text-xs text-text-muted">
+          {reqData.simulated && (
+            <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+              Simulated data
+            </span>
+          )}
+          <span className="font-mono">Request {reqData.id}</span>
+        </div>
       </div>
 
-      {/* Status + Minutes-to-First-Quote Header */}
-      <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              {reqData.urgency === 'line_down' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-accent text-white">
-                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-                  LINE DOWN
-                </span>
-              )}
-              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                Status: {reqData.status}
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold truncate">
-              {reqData.partQuery}
-            </h1>
-            {reqData.matchedCanonicalCode && (
-              <p className="text-xs text-text-muted">
-                Matched code:{' '}
-                <code className="font-mono text-text-primary px-1 py-0.5 rounded bg-surface border border-border">
-                  {reqData.matchedCanonicalCode}
-                </code>
-              </p>
-            )}
+      {/* LINE DOWN hazard-tape strip */}
+      {reqData.urgency === 'line_down' && (
+        <div className="rounded-lg bg-danger text-white hazard-tape px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2 font-display font-bold text-sm tracking-wide uppercase">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>LINE DOWN</span>
           </div>
+          <span className="text-xs font-semibold bg-black/25 px-2.5 py-1 rounded">
+            Priority rescue · Top {reqData.targets.length} nearby holders pinged
+          </span>
+        </div>
+      )}
 
-          <div className="p-3 rounded border border-border bg-surface text-right shrink-0 min-w-[168px]">
-            <p className="text-xs font-medium text-text-muted">
-              {firstQuoteMs ? 'Minutes to first quote' : 'Waiting for first quote'}
+      {/* Large Minutes to First Quote Timer + Request Status */}
+      <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-4">
+        <div
+          className={`rounded-lg border-2 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            timerFrozen
+              ? 'border-success bg-green-50 text-green-950'
+              : 'border-border bg-surface text-text-primary'
+          }`}
+        >
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+              Minutes to first quote
             </p>
-            <p className="text-2xl font-bold tabular-nums text-text-primary">
+            <p
+              className={`font-display text-4xl sm:text-5xl font-extrabold tabular-nums tracking-tight ${
+                timerFrozen ? 'text-success' : 'text-text-primary'
+              }`}
+            >
               {formatDuration(elapsedMs)}
             </p>
-            {!firstQuoteMs && reqData.status === 'open' && (
-              <p className="text-[11px] text-accent tabular-nums">
-                15m target · {formatDuration(remainingMs)} left
-              </p>
+          </div>
+
+          <div className="sm:text-right space-y-1">
+            {timerFrozen ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-white/80 text-success border border-green-300">
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                First quote received · Timer frozen
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 tabular-nums">
+                <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+                {reqData.status === 'open'
+                  ? `15:00 target · ${formatDuration(remainingMs)} left`
+                  : 'No quote recorded'}
+              </span>
             )}
+            <p className="text-xs text-text-muted">
+              Started {new Date(createdMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </p>
           </div>
         </div>
 
-        {/* Winning Holder Contact Reveal */}
-        {reqData.status === 'accepted' && reqData.acceptedHolder && (
-          <div className="p-4 rounded-lg border-2 border-success bg-green-50 space-y-2">
-            <div className="flex items-center gap-2 text-green-900 font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-              Holder confirmed! Contact revealed.
+        {/* Part identity & live status region */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <RequestStatusBadge status={reqData.status} />
+            {reqData.urgency === 'normal' && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded text-xs font-medium bg-surface text-text-muted border border-border">
+                Normal priority
+              </span>
+            )}
+            {reqData.matchedCanonicalCode && (
+              <code className="font-mono text-xs font-semibold text-text-primary px-2 py-1 rounded bg-surface border border-border">
+                {reqData.matchedCanonicalCode}
+              </code>
+            )}
+          </div>
+
+          <h1 className="font-display text-xl sm:text-2xl font-bold break-words">
+            {reqData.partQuery}
+          </h1>
+
+          <div
+            aria-live="polite"
+            aria-atomic="true"
+            className="text-sm text-text-muted pt-1"
+          >
+            {getLiveStatusSummary(reqData)}
+          </div>
+        </div>
+
+        {/* Accepted Holder Phone Reveal Panel */}
+        {acceptedHolder && (
+          <div className="animate-reveal-expand p-4 sm:p-5 rounded-lg border-2 border-success bg-green-50 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-green-900 font-display font-bold text-sm">
+                <CheckCircle2 className="w-5 h-5 text-success shrink-0" aria-hidden="true" />
+                <span>Holder accepted — contact revealed</span>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold bg-white text-green-900 border border-green-300 tabular-nums">
+                <Clock className="w-3.5 h-3.5 text-success" aria-hidden="true" />
+                ETA ~{acceptedHolder.etaMin ?? '?'} min
+              </span>
             </div>
-            <p className="text-base font-bold text-text-primary">
-              {reqData.acceptedHolder.holderName}
-            </p>
-            <p className="text-sm text-green-950">
-              {HOLDER_TYPE_LABELS[reqData.acceptedHolder.holderType]} · {reqData.acceptedHolder.estate} ·{' '}
-              <strong>ETA ~{reqData.acceptedHolder.etaMin ?? '?'} min</strong> (simulated courier)
-            </p>
-            <a
-              href={`tel:${reqData.acceptedHolder.contactPhone}`}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded bg-success text-white font-semibold text-sm"
-            >
-              <Phone className="w-4 h-4" aria-hidden="true" />
-              {reqData.acceptedHolder.contactPhone}
-            </a>
+
+            <div className="space-y-1">
+              <p className="font-display text-lg font-bold text-text-primary">
+                {acceptedHolder.holderName}
+              </p>
+              <p className="text-sm text-green-950">
+                {HOLDER_TYPE_LABELS[acceptedHolder.holderType]} · {acceptedHolder.estate} · Simulated data
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <p className="font-mono text-base font-bold text-green-950">
+                {acceptedHolder.contactPhone}
+              </p>
+              <a
+                href={`tel:${acceptedHolder.contactPhone}`}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded bg-success hover:bg-green-800 text-white font-semibold text-sm transition-colors motion-reduce:transition-none shrink-0"
+              >
+                <Phone className="w-4 h-4" aria-hidden="true" />
+                <span>Call now</span>
+              </a>
+            </div>
           </div>
         )}
 
         {reqData.status === 'open' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted pt-1 border-t border-border">
-            <span>Auto-refreshing every 3 seconds… first holder to accept wins.</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted pt-2 border-t border-border">
+            <span>First holder to accept locks the rescue and reveals phone contact.</span>
             <Link
               to="/holder"
-              className="font-semibold text-accent hover:underline"
+              className="inline-flex items-center min-h-[44px] font-semibold text-accent hover:text-accent-hover hover:underline"
             >
               Open Holder inbox to reply →
             </Link>
@@ -235,71 +395,140 @@ export function RequestPage() {
         )}
 
         {reqData.status === 'expired' && (
-          <div className="p-3 rounded border border-red-200 bg-red-50 text-red-900 text-sm">
-            All pinged holders declined this request. Try searching again to reach other nearby units.
+          <div className="p-3 rounded border border-border bg-surface text-text-primary text-sm flex flex-wrap items-center justify-between gap-3">
+            <span>All pinged holders declined this request. Try searching again to reach other units.</span>
+            <Link
+              to="/"
+              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover text-white text-xs font-semibold"
+            >
+              Search again
+            </Link>
           </div>
         )}
       </section>
 
-      {/* Pinged Holders List */}
-      <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-3">
-        <h2 className="text-base font-bold">
-          Pinged holders ({reqData.targets.length})
-        </h2>
-        <div className="space-y-3">
-          {reqData.targets.map((target) => (
-            <div
-              key={target.id}
-              className={`p-4 rounded border space-y-2 ${
-                target.status === 'accepted'
-                  ? 'border-success bg-green-50/40'
-                  : 'border-border bg-surface'
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-bold text-sm truncate">{target.holderName}</p>
-                  <p className="text-xs text-text-muted">
-                    {HOLDER_TYPE_LABELS[target.holderType]} · {target.estate} · Trust{' '}
-                    {target.trustScore}/100
-                  </p>
-                </div>
-                <TargetBadge status={target.status} />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
-                {target.canonicalCode && (
-                  <span className="font-mono font-semibold text-text-primary">
-                    {target.canonicalCode}
-                  </span>
-                )}
-                {target.qty !== null && (
-                  <span>
-                    Qty: {target.qty} {target.unit}
-                  </span>
-                )}
-                {target.etaMin !== null && (
-                  <span className="tabular-nums">ETA ~{target.etaMin} min</span>
-                )}
-              </div>
-
-              <div className="text-xs flex items-center gap-1.5">
-                {target.contactHidden ? (
-                  <span className="inline-flex items-center gap-1 text-text-muted">
-                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    {target.contactPhone}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 font-semibold text-green-900">
-                    <Phone className="w-3.5 h-3.5" aria-hidden="true" />
-                    {target.contactPhone}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
+      {/* Target Holders Timeline + Live Dispatch Map */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <section className="lg:col-span-7 bg-surface-elevated border border-border rounded-lg p-5 space-y-4 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-base font-bold">
+            Target holders timeline ({reqData.targets.length})
+          </h2>
+          <span className="text-xs text-text-muted">First accept wins</span>
         </div>
+
+        <ol className="relative space-y-3">
+          {reqData.targets.map((target, index) => {
+            const chip = getChipStatus(target.status);
+            const isClosed = chip === 'Closed';
+            const isAccepted = chip === 'Accepted';
+            const hasNext = index < reqData.targets.length - 1;
+
+            return (
+              <li key={target.id} className="relative pl-8">
+                {hasNext && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-[11px] top-7 bottom-[-12px] w-px bg-border"
+                  />
+                )}
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 top-4 w-6 h-6 rounded-full border flex items-center justify-center ${
+                    isAccepted
+                      ? 'bg-green-50 border-success text-success'
+                      : isClosed
+                        ? 'bg-surface border-border text-text-muted'
+                        : 'bg-amber-50 border-accent text-accent'
+                  }`}
+                >
+                  {isAccepted ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : isClosed ? (
+                    <MinusCircle className="w-3.5 h-3.5" />
+                  ) : (
+                    <Clock className="w-3.5 h-3.5" />
+                  )}
+                </span>
+
+                <div
+                  className={`p-4 rounded-lg border space-y-2 transition-colors motion-reduce:transition-none ${
+                    isAccepted
+                      ? 'border-success bg-green-50/50'
+                      : isClosed
+                        ? 'border-border bg-surface/70 opacity-65'
+                        : 'border-border bg-surface-elevated'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-display font-bold text-sm text-text-primary truncate">
+                        {target.holderName}
+                      </p>
+                      <p className="text-xs text-text-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3" aria-hidden="true" />
+                          {target.estate}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">
+                          {target.etaMin !== null
+                            ? `ETA ~${target.etaMin} min`
+                            : `Avg ~${target.avgResponseMin} min`}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{HOLDER_TYPE_LABELS[target.holderType]}</span>
+                      </p>
+                    </div>
+
+                    <TargetChip status={target.status} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
+                    {target.canonicalCode && (
+                      <code className="font-mono font-semibold text-text-primary px-1.5 py-0.5 rounded bg-surface border border-border">
+                        {target.canonicalCode}
+                      </code>
+                    )}
+                    {target.qty !== null && (
+                      <span>
+                        Qty: {target.qty} {target.unit}
+                      </span>
+                    )}
+                    <span className="tabular-nums">Trust {target.trustScore}/100</span>
+                    {target.status === 'declined' && <span>Declined</span>}
+                    {target.status === 'no_response' && <span>Another holder accepted</span>}
+                  </div>
+
+                  <div className="text-xs flex items-center gap-1.5">
+                    {target.contactHidden ? (
+                      <span className="inline-flex items-center gap-1 text-text-muted">
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        {target.contactPhone}
+                      </span>
+                    ) : (
+                      <a
+                        href={`tel:${target.contactPhone}`}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] font-semibold text-green-900 underline"
+                      >
+                        <Phone className="w-3.5 h-3.5 text-success" aria-hidden="true" />
+                        {target.contactPhone}
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </section>
+
+        <div className="lg:col-span-5 lg:sticky lg:top-20 min-w-0">
+          <ErrorBoundary fallbackTitle="Map could not be loaded">
+            <RequestMap targets={reqData.targets} />
+          </ErrorBoundary>
+        </div>
+      </div>
     </div>
   );
 }

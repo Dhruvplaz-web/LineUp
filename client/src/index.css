@@ -13,7 +13,68 @@
   --color-success: #15803D;
 
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}
+
+.hazard-tape {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(0, 0, 0, 0.16) 0px,
+    rgba(0, 0, 0, 0.16) 10px,
+    transparent 10px,
+    transparent 20px
+  );
+}
+
+@keyframes reveal-expand {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+.animate-reveal-expand {
+  transform-origin: top center;
+  animation: reveal-expand 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-reveal-expand {
+    animation: none;
+  }
+}
+
+@keyframes request-line-travel {
+  from {
+    stroke-dashoffset: 56;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.request-line-base {
+  transition: stroke-opacity 600ms ease-out, stroke 300ms ease-out;
+}
+
+.request-line-pulse {
+  animation: request-line-travel 1.2s linear infinite;
+  transition: stroke-opacity 400ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .request-line-pulse {
+    animation: none;
+    transition: none;
+  }
+  .request-line-base {
+    transition: none;
+  }
 }
 
 @layer base {
