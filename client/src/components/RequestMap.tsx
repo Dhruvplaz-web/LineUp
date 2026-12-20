@@ -116,7 +116,7 @@ export function RequestMap({ targets }: RequestMapProps) {
         </span>
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-text-primary inline-block" aria-hidden="true" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-ink inline-block" aria-hidden="true" />
             Engineer
           </span>
           <span className="inline-flex items-center gap-1">

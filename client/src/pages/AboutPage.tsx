@@ -88,7 +88,7 @@ export function AboutPage() {
         </div>
       </section>
 
-      <section className="p-4 rounded-lg border border-amber-300 bg-amber-50 text-amber-950 flex items-start gap-3">
+      <section className="p-4 rounded-lg border border-amber-400/30 bg-amber-400/10 text-amber-200 flex items-start gap-3">
         <AlertTriangle className="w-5 h-5 text-accent shrink-0 mt-0.5" aria-hidden="true" />
         <div className="space-y-1 text-xs">
           <p className="font-bold">Demo limitations</p>

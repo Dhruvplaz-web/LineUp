@@ -39,7 +39,7 @@ function TargetChip({ status }: { status: TargetStatus }) {
   const label = getChipStatus(status);
   if (label === 'Accepted') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300 shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-400/10 text-emerald-200 border border-emerald-400/30 shrink-0">
         <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" />
         Accepted
       </span>
@@ -54,7 +54,7 @@ function TargetChip({ status }: { status: TargetStatus }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shrink-0">
+    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-400/10 text-amber-200 border border-amber-400/30 shrink-0">
       <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
       Pinged
     </span>
@@ -64,7 +64,7 @@ function TargetChip({ status }: { status: TargetStatus }) {
 function RequestStatusBadge({ status }: { status: RequestStatus }) {
   if (status === 'accepted') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-emerald-400/10 text-emerald-200 border border-emerald-400/30">
         <CheckCircle2 className="w-3.5 h-3.5 text-success" aria-hidden="true" />
         Accepted
       </span>
@@ -72,7 +72,7 @@ function RequestStatusBadge({ status }: { status: RequestStatus }) {
   }
   if (status === 'open') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-400/10 text-amber-200 border border-amber-400/30">
         <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
         Open
       </span>
@@ -210,14 +210,14 @@ export function RequestPage() {
           <button
             type="button"
             onClick={() => void fetchRequest(undefined, false)}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover text-white text-sm font-semibold cursor-pointer transition-colors motion-reduce:transition-none"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover text-[#04130C] text-sm font-semibold cursor-pointer transition-colors motion-reduce:transition-none"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             Retry
           </button>
           <Link
             to="/"
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded border border-border bg-surface text-sm font-semibold text-text-primary hover:bg-zinc-200 transition-colors motion-reduce:transition-none"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded border border-border bg-surface text-sm font-semibold text-text-primary hover:bg-white/10 transition-colors motion-reduce:transition-none"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             Back to search
@@ -252,7 +252,7 @@ export function RequestPage() {
         </Link>
         <div className="flex items-center gap-2 text-xs text-text-muted">
           {reqData.simulated && (
-            <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+            <span className="px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/30 text-amber-200 font-medium">
               Simulated data
             </span>
           )}
@@ -278,7 +278,7 @@ export function RequestPage() {
         <div
           className={`rounded-lg border-2 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
             timerFrozen
-              ? 'border-success bg-green-50 text-green-950'
+              ? 'border-success bg-emerald-400/10 text-emerald-200'
               : 'border-border bg-surface text-text-primary'
           }`}
         >
@@ -297,12 +297,12 @@ export function RequestPage() {
 
           <div className="sm:text-right space-y-1">
             {timerFrozen ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-white/80 text-success border border-green-300">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-surface-elevated text-success border border-emerald-400/30">
                 <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                 First quote received · Timer frozen
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-amber-400/10 text-amber-200 border border-amber-400/30 tabular-nums">
                 <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
                 {reqData.status === 'open'
                   ? `15:00 target · ${formatDuration(remainingMs)} left`
@@ -346,13 +346,13 @@ export function RequestPage() {
 
         {/* Accepted Holder Phone Reveal Panel */}
         {acceptedHolder && (
-          <div className="animate-reveal-expand p-4 sm:p-5 rounded-lg border-2 border-success bg-green-50 space-y-3">
+          <div className="animate-reveal-expand p-4 sm:p-5 rounded-lg border-2 border-success bg-emerald-400/10 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-green-900 font-display font-bold text-sm">
+              <div className="flex items-center gap-2 text-emerald-200 font-display font-bold text-sm">
                 <CheckCircle2 className="w-5 h-5 text-success shrink-0" aria-hidden="true" />
                 <span>Holder accepted — contact revealed</span>
               </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold bg-white text-green-900 border border-green-300 tabular-nums">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold bg-surface-elevated text-emerald-200 border border-emerald-400/30 tabular-nums">
                 <Clock className="w-3.5 h-3.5 text-success" aria-hidden="true" />
                 ETA ~{acceptedHolder.etaMin ?? '?'} min
               </span>
@@ -362,18 +362,18 @@ export function RequestPage() {
               <p className="font-display text-lg font-bold text-text-primary">
                 {acceptedHolder.holderName}
               </p>
-              <p className="text-sm text-green-950">
+              <p className="text-sm text-emerald-200">
                 {HOLDER_TYPE_LABELS[acceptedHolder.holderType]} · {acceptedHolder.estate} · Simulated data
               </p>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <p className="font-mono text-base font-bold text-green-950">
+              <p className="font-mono text-base font-bold text-emerald-200">
                 {acceptedHolder.contactPhone}
               </p>
               <a
                 href={`tel:${acceptedHolder.contactPhone}`}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded bg-success hover:bg-green-800 text-white font-semibold text-sm transition-colors motion-reduce:transition-none shrink-0"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded bg-success hover:bg-emerald-600 text-[#04130C] font-semibold text-sm transition-colors motion-reduce:transition-none shrink-0"
               >
                 <Phone className="w-4 h-4" aria-hidden="true" />
                 <span>Call now</span>
@@ -399,7 +399,7 @@ export function RequestPage() {
             <span>All pinged holders declined this request. Try searching again to reach other units.</span>
             <Link
               to="/"
-              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover text-white text-xs font-semibold"
+              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover text-[#04130C] text-xs font-semibold"
             >
               Search again
             </Link>
@@ -436,10 +436,10 @@ export function RequestPage() {
                   aria-hidden="true"
                   className={`absolute left-0 top-4 w-6 h-6 rounded-full border flex items-center justify-center ${
                     isAccepted
-                      ? 'bg-green-50 border-success text-success'
+                      ? 'bg-emerald-400/10 border-success text-success'
                       : isClosed
                         ? 'bg-surface border-border text-text-muted'
-                        : 'bg-amber-50 border-accent text-accent'
+                        : 'bg-amber-400/10 border-accent text-accent'
                   }`}
                 >
                   {isAccepted ? (
@@ -454,7 +454,7 @@ export function RequestPage() {
                 <div
                   className={`p-4 rounded-lg border space-y-2 transition-colors motion-reduce:transition-none ${
                     isAccepted
-                      ? 'border-success bg-green-50/50'
+                      ? 'border-success bg-emerald-400/5'
                       : isClosed
                         ? 'border-border bg-surface/70 opacity-65'
                         : 'border-border bg-surface-elevated'
@@ -509,7 +509,7 @@ export function RequestPage() {
                     ) : (
                       <a
                         href={`tel:${target.contactPhone}`}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] font-semibold text-green-900 underline"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] font-semibold text-emerald-200 underline"
                       >
                         <Phone className="w-3.5 h-3.5 text-success" aria-hidden="true" />
                         {target.contactPhone}

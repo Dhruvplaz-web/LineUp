@@ -25,19 +25,19 @@ export function Layout() {
   return (
     <div className="min-h-screen flex flex-col bg-surface text-text-primary">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-surface-elevated border-b border-border">
+      <header className="sticky top-0 z-30 bg-surface-elevated/85 backdrop-blur border-b border-border">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               to="/"
               className="flex items-center gap-2 font-bold text-lg tracking-tight shrink-0"
             >
-              <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-text-primary text-surface-elevated">
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-ink text-surface-elevated">
                 <Wrench className="w-4 h-4" aria-hidden="true" />
               </span>
               <span>PartRescue</span>
             </Link>
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-amber-300 bg-amber-50 text-amber-900 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-amber-400/30 bg-amber-400/10 text-amber-200 shrink-0">
               <AlertTriangle className="w-3 h-3" aria-hidden="true" />
               Simulated data
             </span>
@@ -52,7 +52,7 @@ export function Layout() {
                 className={({ isActive }) =>
                   `px-3 py-2 rounded text-sm font-medium transition-colors min-h-[40px] inline-flex items-center ${
                     isActive
-                      ? 'bg-text-primary text-surface-elevated'
+                      ? 'bg-ink text-surface-elevated'
                       : 'text-text-muted hover:text-text-primary hover:bg-surface'
                   }`
                 }
@@ -84,19 +84,19 @@ export function Layout() {
         </div>
 
         {/* Mobile simulated data strip */}
-        <div className="sm:hidden bg-amber-50 border-t border-amber-200 px-4 py-1 flex items-center justify-center gap-1 text-xs font-medium text-amber-900">
+        <div className="sm:hidden bg-amber-400/10 border-t border-amber-400/30 px-4 py-1 flex items-center justify-center gap-1 text-xs font-medium text-amber-200">
           <AlertTriangle className="w-3 h-3" aria-hidden="true" />
           Simulated data · MIDC Hingna, Nagpur
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-6 pb-24 md:pb-8">
+      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 py-6 pb-24 md:pb-8">
         <Outlet />
       </main>
 
       {/* Desktop Footer */}
-      <footer className="hidden md:block border-t border-border bg-surface-elevated">
+      <footer className="relative z-10 hidden md:block border-t border-border bg-surface-elevated">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between text-xs text-text-muted">
           <span>PartRescue · Line-down spare parts rescue network (MIDC Hingna, Nagpur)</span>
           <span>All listings & metrics are fictional · Demo persona header only (no real auth)</span>
