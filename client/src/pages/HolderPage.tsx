@@ -72,6 +72,7 @@ export function HolderPage() {
   const [loadingStock, setLoadingStock] = useState(true);
   const [stockError, setStockError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [onlyNeedsConfirm, setOnlyNeedsConfirm] = useState(false);
 
   // Add item form (only raw_name required!)
   const [newRawName, setNewRawName] = useState('');
@@ -386,6 +387,17 @@ export function HolderPage() {
 
   const activeHolder = holders.find((h) => h.id === selectedHolderId);
   const includedCount = csvRows.filter((r) => r.include).length;
+  const needsConfirmIds = new Set(
+    stock
+      .filter((s) => {
+        const ageDays = (Date.now() - Date.parse(s.lastConfirmedAt)) / (60_000 * 60 * 24);
+        return ageDays > 7 || s.source !== 'manual';
+      })
+      .map((s) => s.id)
+  );
+  const visibleStock = onlyNeedsConfirm
+    ? stock.filter((s) => needsConfirmIds.has(s.id))
+    : stock;
 
   return (
     <div className="space-y-6">
@@ -856,20 +868,45 @@ export function HolderPage() {
 
       {/* Stock List */}
       <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-accent" aria-hidden="true" />
             <h2 className="text-base font-bold">Surplus Stock ({stock.length})</h2>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadStock(selectedHolderId)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {needsConfirmIds.size > 0 && (
+              <button
+                type="button"
+                aria-pressed={onlyNeedsConfirm}
+                onClick={() => setOnlyNeedsConfirm((prev) => !prev)}
+                className={`min-h-[44px] px-3 rounded border text-xs font-semibold cursor-pointer ${
+                  onlyNeedsConfirm
+                    ? 'bg-accent text-white border-accent'
+                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                Needs confirm ({needsConfirmIds.size})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadStock(selectedHolderId)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Refresh
+            </button>
+          </div>
         </div>
+
+        {needsConfirmIds.size > 0 && (
+          <div className="p-3 rounded border border-amber-300 bg-amber-50 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              {needsConfirmIds.size} item{needsConfirmIds.size === 1 ? '' : 's'} older than 7 days or unverified import — re-confirm to keep search rankings GREEN.
+            </span>
+          </div>
+        )}
 
         {stockError && (
           <div className="p-3 rounded border border-red-200 bg-red-50 text-red-900 text-xs flex items-center gap-2">
@@ -884,17 +921,25 @@ export function HolderPage() {
               <div key={i} className="h-14 bg-surface rounded border border-border" />
             ))}
           </div>
-        ) : stock.length === 0 ? (
-          <p className="text-sm text-text-muted py-4 text-center">No surplus items listed yet.</p>
+        ) : visibleStock.length === 0 ? (
+          <p className="text-sm text-text-muted py-4 text-center">
+            {onlyNeedsConfirm ? 'All items are freshly confirmed!' : 'No surplus items listed yet.'}
+          </p>
         ) : (
           <div className="divide-y divide-border">
-            {stock.map((item) => (
+            {visibleStock.map((item) => (
               <div
                 key={item.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        needsConfirmIds.has(item.id) ? 'bg-accent' : 'bg-success'
+                      }`}
+                      aria-hidden="true"
+                    />
                     <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-surface border border-border">
                       {item.canonicalCode ?? 'unmapped'}
                     </span>
@@ -910,7 +955,7 @@ export function HolderPage() {
                   type="button"
                   disabled={confirmingId === item.id}
                   onClick={() => void handleConfirmStock(item.id)}
-                  className="min-h-[40px] px-3 rounded border border-border bg-surface hover:border-success hover:text-success disabled:opacity-50 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-3 rounded border border-border bg-surface hover:border-success hover:text-success disabled:opacity-50 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
                 >
                   {confirmingId === item.id ? 'Confirming…' : 'Confirm still in stock'}
                 </button>
