@@ -1,0 +1,17 @@
+{
+  "name": "PartRescue — MIDC Hingna",
+  "short_name": "PartRescue",
+  "description": "Line-down spare parts rescue network for MIDC Hingna, Nagpur",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F4F5",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
