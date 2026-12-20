@@ -1,7 +1,7 @@
 import { BEARING_DIMENSIONS } from './bearingTable.js';
 
 export type BearingSeal = '2RS' | 'ZZ' | 'open';
-export type BearingClearance = 'C0' | 'C3';
+export type BearingClearance = 'C0' | 'C2' | 'C3' | 'C4' | 'C5';
 
 export interface ParsedBearing {
   baseCode: string;
@@ -93,7 +93,7 @@ function buildBearingCanonical(
   clearance: BearingClearance,
   sealSpecified: boolean
 ): string {
-  const clearancePart = clearance === 'C3' ? '-C3' : '';
+  const clearancePart = clearance !== 'C0' ? `-${clearance}` : '';
   if (!sealSpecified) {
     return `${baseCode}${clearancePart}`;
   }
@@ -119,7 +119,7 @@ export function parseBearing(code: string): ParsedBearing | null {
   const SEAL_ZZ_RE = /^(2zr|zr|2z|zz|z)$/;
 
   const match = compact.match(
-    /(6[023]\d{2})(2rsh|2rs1|2rsr|2rs|rs1|rsr|rs|ddu|du|vv|llu|lu|llb|pp|2zr|zr|2z|zz|z|open)?(c3|c0|cn)?/
+    /(6[023]\d{2})(2rsh|2rs1|2rsr|2rs|rs1|rsr|rs|ddu|du|vv|llu|lu|llb|pp|2zr|zr|2z|zz|z|open)?(c[02345]|cn)?/
   );
   if (!match) return null;
 
@@ -143,9 +143,16 @@ export function parseBearing(code: string): ParsedBearing | null {
   }
 
   let clearance: BearingClearance = 'C0';
-  if (match[3] === 'c3' || tokens.includes('c3')) {
+  const clearanceToken = match[3] ?? tokens.find((t) => /^c[02345n]$/.test(t));
+  if (clearanceToken === 'c2') {
+    clearance = 'C2';
+  } else if (clearanceToken === 'c3') {
     clearance = 'C3';
-  } else if (match[3] === 'c0' || match[3] === 'cn' || tokens.includes('c0') || tokens.includes('cn')) {
+  } else if (clearanceToken === 'c4') {
+    clearance = 'C4';
+  } else if (clearanceToken === 'c5') {
+    clearance = 'C5';
+  } else if (clearanceToken === 'c0' || clearanceToken === 'cn') {
     clearance = 'C0';
   }
 
@@ -209,15 +216,26 @@ export function normalize(text: string): string {
   if (tokens.includes('3by2') && (tokens.includes('230v') || tokens.includes('230vac'))) {
     return 'SOL-3-2-230V';
   }
-  if (tokens.includes('ball') && tokens.includes('valve') && (tokens.includes('2in') || tokens.includes('2') || tokens.includes('inch'))) {
-    return 'BALL-VALVE-2IN';
+  if (tokens.includes('ball') && tokens.includes('valve')) {
+    const inchMatch = joined.match(/\b(\d+)\s*(?:in|inch|inches)\b/);
+    if (inchMatch) {
+      return `BALL-VALVE-${inchMatch[1]}IN`;
+    }
+    if (tokens.includes('2')) {
+      return 'BALL-VALVE-2IN';
+    }
   }
 
   // 5. Motors
   if (tokens.includes('motor')) {
     const hpMatch = compact.match(/(\d+)hp/);
     if (hpMatch) {
-      return `MOTOR-${hpMatch[1]}HP-3P`;
+      const isSinglePhase =
+        tokens.includes('single') ||
+        tokens.includes('1phase') ||
+        tokens.includes('1p') ||
+        /\bsingle\s*phase\b|\b1\s*phase\b/.test(joined);
+      return isSinglePhase ? `MOTOR-${hpMatch[1]}HP-1P` : `MOTOR-${hpMatch[1]}HP-3P`;
     }
   }
 

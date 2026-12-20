@@ -30,7 +30,15 @@ const explainBodySchema = z.object({
   query: z.string().trim().min(1).max(120),
   candidateCode: z.string().trim().min(1).max(80),
   matchType: z.enum(['exact', 'equivalent', 'similar']),
-  swapChecks: z.array(z.object({ label: z.string(), detail: z.string() })).default([]),
+  swapChecks: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(120),
+        detail: z.string().trim().min(1).max(400),
+      })
+    )
+    .max(10)
+    .default([]),
 });
 
 searchRouter.post('/explain', async (req: Request, res: Response) => {
@@ -96,14 +104,26 @@ searchRouter.post('/explain', async (req: Request, res: Response) => {
     const data = (await response.json()) as {
       content?: Array<{ type: string; text?: string }>;
     };
-    const text = data.content?.find((b) => b.type === 'text')?.text ?? '';
+    const text = (data.content?.find((b) => b.type === 'text')?.text ?? '').trim();
     if (!text) {
       res.status(502).json({ error: 'AI service returned no explanation.' });
       return;
     }
 
+    const loweredText = text.toLowerCase();
+    // Reject hallucinated safety overrides / unsupported standards claims
+    const claimsExactOnNonExact =
+      matchType !== 'exact' &&
+      /\b(exact match|drop[- ]in replacement|safe to fit without verification|no verification needed)\b/.test(loweredText);
+    const claimsUnsupportedStandard =
+      /\biso\s*\d{3,5}\b/.test(loweredText) && !/\biso\s*\d{3,5}\b/.test(suppliedFacts);
+    if (claimsExactOnNonExact || claimsUnsupportedStandard) {
+      res.status(502).json({ error: 'AI explanation contradicted deterministic match safety constraints.' });
+      return;
+    }
+
     const technicalValues = [
-      ...text.toLowerCase().matchAll(/\b\d+(?:\.\d+)?\s*(?:mm|cm|inch(?:es)?|in|rpm|kn|kpa|mpa|psi|v|a|w|°c)\b/g),
+      ...loweredText.matchAll(/\b\d+(?:\.\d+)?\s*(?:mm|cm|inch(?:es)?|in|rpm|kn|kpa|mpa|psi|v|a|w|°c)\b/g),
     ].map((match) => match[0].replace(/\s+/g, ' ').trim());
     const normalizedSuppliedFacts = suppliedFacts.replace(/\s+/g, '');
     const hasUngroundedTechnicalValue = technicalValues.some(

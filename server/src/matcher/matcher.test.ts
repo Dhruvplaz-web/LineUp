@@ -470,3 +470,34 @@ describe('seed data integration with matcher', () => {
     expect(dealerZZ?.swapSafety?.safe).toBe('verify');
   });
 });
+
+describe('QA regression fixes (Member 2 report)', () => {
+  it('distinguishes valve sizes, motor phase, and C2/C4/C5 bearing clearances', () => {
+    expect(normalize('ball valve 1 inch')).toBe('BALL-VALVE-1IN');
+    expect(normalize('ball valve 2 inch')).toBe('BALL-VALVE-2IN');
+    expect(normalize('motor 2HP single phase')).toBe('MOTOR-2HP-1P');
+    expect(normalize('motor 2HP 3 phase')).toBe('MOTOR-2HP-3P');
+    expect(normalize('6205-2RS-C4')).toBe('6205-2RS-C4');
+    expect(normalize('6205-2RS-C2')).toBe('6205-2RS-C2');
+    expect(parseBearing('6205-2RS-C4')?.clearance).toBe('C4');
+  });
+
+  it('never matches 6205-2RS-C4 as exact 6205-2RS C0 stock', () => {
+    const res = findMatches('6205-2RS-C4', [
+      { id: 'c1', rawName: 'SKF 6205-2RS', canonicalCode: '6205-2RS', family: 'bearing' },
+    ]);
+    expect(res.exact).toHaveLength(0);
+    expect(res.equivalents).toHaveLength(1);
+    expect(res.equivalents[0].swapSafety?.safe).toBe('verify');
+    expect(res.equivalents[0].swapSafety?.checks.some((c) => c.label.includes('C4 vs C0'))).toBe(true);
+  });
+
+  it('never fuzzy-matches unsupported bearing code 6211-2RS to other bearing sizes', () => {
+    const res = findMatches('6211-2RS', [
+      { id: 'c1', rawName: 'SKF 6205-2RS bearing', canonicalCode: '6205-2RS', family: 'bearing' },
+      { id: 'c2', rawName: 'FAG 6206-2RS bearing', canonicalCode: '6206-2RS', family: 'bearing' },
+    ]);
+    expect(res.exact).toHaveLength(0);
+    expect(res.equivalents).toHaveLength(0);
+  });
+});

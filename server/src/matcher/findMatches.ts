@@ -223,9 +223,19 @@ export function findMatches<T extends MatchCandidate>(
   }
 
   // Strategy 3: Fuzzy fallback (token overlap + Levenshtein <= 2)
-  const beltQuery = cleanTokens(query).some((token) => ['vbelt', 'belt', 'section'].includes(token));
+  const queryTokens = cleanTokens(query);
+  const beltQuery = queryTokens.some((token) => ['vbelt', 'belt', 'section'].includes(token));
+  // Unsupported bearing-shaped codes (e.g. 6211-2RS outside lookup table) must NEVER fuzzy-match different bearing sizes as equivalent
+  const unsupportedBearingCode = queryTokens.join('').match(/(6[023]\d{2})/)?.[1] ?? null;
+
   for (const candidate of catalog) {
     if (beltQuery && candidate.family !== 'belt') continue;
+    if (unsupportedBearingCode) {
+      const candBearingCode = candidate.canonicalCode?.match(/(6[023]\d{2})/)?.[1] ?? candidate.rawName.match(/(6[023]\d{2})/)?.[1] ?? null;
+      if (candBearingCode && candBearingCode !== unsupportedBearingCode) {
+        continue;
+      }
+    }
     const fuzzy = fuzzyMatch(query, candidate.rawName, candidate.canonicalCode);
     if (!fuzzy.matched) continue;
 

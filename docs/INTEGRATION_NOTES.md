@@ -52,3 +52,16 @@
 - **Docker (VERIFIED `2026-12-20`):** `docker build -t partrescue:local .` succeeded on `node:22-bookworm-slim` (`604 MB`), cold start `1,739 ms`, hardened runtime to non-root **`USER node`** (`chown -R node:node /app/server/data`), `/api/health` (`18` holders, `28` parts, `60` stock), `/api/impact`, `/api/cluster-risk`, `/manifest.webmanifest`, `/icon.svg`, and all 6 SPA routes returned HTTP **`200`**. Hingna `6205-2RS` demo invariant verified inside container (`0` exact `<= 5 km`, `h-01` `2.97 km` `verify`, `h-10` `8.97 km` `closed_unit`, phones masked). `POST /api/demo/reset` succeeded as `node`.
 - **Live browser UAT:** `chrome_devtools` MCP disconnected → **UNVERIFIED** visually in Chrome (`1440px` / `375px`).
 - **Branch note:** Local only (`feat/analytics-integration`) — **not pushed, merged, or deployed**.
+
+---
+
+## Integration Log — `integration/local` (`2026-12-20`)
+- **Fetched & merged:** `origin/main` (`e3af97e`, PR #1 `feat/m2-ai-search` by `shikha-code404`) + `feat/analytics-integration` (`6507cda`) — **zero merge conflicts**. (`origin/frontend_khushi` had no commits beyond `46933e0`.)
+- **Included from PR #1:** `candBearing.sealSpecified` guard, belt/bearing separation, Indic `'पटटा'` typo, stricter fuzzy identity check, `POST /api/explain` 8s `AbortController` timeout + `claude-haiku-5-5` + numeric grounding guard, `matcher.test.ts` expansion, `search.test.ts`, and `docs/MEMBER_2_QA_REPORT.md` (which confirmed **19/19 live Chrome desktop/mobile `375px` scenarios**, real OpenStreetMap tiles, Gate-Pass QR print preview, and Escape close!).
+- **Modified / hardened from Member 2 QA report:**
+  - `server/src/matcher/normalize.ts`: fixed valve inch size (`ball valve 1 inch` → `BALL-VALVE-1IN`), motor phase (`motor 2HP single phase` → `MOTOR-2HP-1P`), and preserved `C2`/`C4`/`C5` bearing clearances (`6205-2RS-C4` no longer claims exact `C0`).
+  - `server/src/matcher/findMatches.ts`: blocked unsupported bearing-shaped codes (e.g. `6211-2RS`) from fuzzy-matching different bearing sizes as `equivalent`.
+  - `server/src/routes/search.ts`: trimmed whitespace-only explanations (`502`), bounded `swapChecks` (`max 10`, `label <= 120`, `detail <= 400`), rejected safety-override claims (`exact match`/`safe to fit without verification`) on non-exact matches and unsupported `ISO ####` claims (`502`).
+  - Added regression tests to `matcher.test.ts` (`42/42`) and `search.test.ts` (`7/7`).
+- **Combined verification:** **`60/60` tests passing across 5 suites** (`matcher` 42, `db` 3, `search` 7, `admin` 4, `requests` 4) + clean server & client build.
+- **Still open / follow-ups:** Server-side re-derivation of `matchType`/`swapChecks` inside `POST /api/explain`, scoping `explainByStock` by query in `ResultsPage.tsx`, `human_confirmed` boolean on `stock`, `req_lat`/`req_lng` on `requests`, and `zod <4.6.6` advisory triage.

@@ -120,4 +120,46 @@ describe('POST /api/explain', () => {
 
     expect(res.status).toBe(502);
   });
+
+  it('rejects whitespace-only AI text with 502', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ content: [{ type: 'text', text: '   \n  ' }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )));
+
+    expect((await postExplain(validBody)).status).toBe(502);
+  });
+
+  it('rejects safety overrides and unsupported ISO claims with 502', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ content: [{ type: 'text', text: 'This is an exact match. It is completely safe to fit without verification.' }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )));
+
+    expect((await postExplain({
+      query: '6205-2RS',
+      candidateCode: '6205-ZZ',
+      matchType: 'equivalent',
+      swapChecks: [{ label: 'Seal difference', detail: '2RS vs ZZ' }],
+    })).status).toBe(502);
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ content: [{ type: 'text', text: 'Certified to ISO 9001 for all motors.' }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    )));
+    expect((await postExplain(validBody)).status).toBe(502);
+  });
+
+  it('rejects oversized swapChecks detail with 400', async () => {
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    vi.stubGlobal('fetch', vi.fn());
+
+    const res = await postExplain({
+      ...validBody,
+      swapChecks: [{ label: 'Huge', detail: 'x'.repeat(1000) }],
+    });
+    expect(res.status).toBe(400);
+  });
 });
