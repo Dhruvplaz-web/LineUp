@@ -79,7 +79,7 @@ See [.env.example](./.env.example):
 - **Free-tier ephemeral filesystem (Render):** SQLite data resets on redeploy/restart. Auto-seeding restores the demo cleanly, **but live user data requires a persistent disk (paid plan) or managed DB**.
 - **Cold starts:** Free Render web services spin down after 15 min idle (~60 s wake-up). Pre-warm `/api/health` before any live demo.
 - **SQLite WAL single-writer:** Ideal for a single-estate pilot on local disk; **do not** run on NFS/SMB or multi-instance horizontal scaling. For backups, use SQLite Online Backup API or `VACUUM INTO`, never raw `cp` on a live WAL DB.
-- **Docker:** `Dockerfile` uses multi-stage `node:22-bookworm-slim` and `.dockerignore` excludes `.env`, `*.db*`, `node_modules`, and `dist`. *Status:* local `docker build` was **unverified** in this environment because the Docker Desktop daemon was not running.
+- **Docker:** `Dockerfile` uses multi-stage `node:22-bookworm-slim` running as non-root `USER node` (`chown -R node:node /app/server/data`), and `.dockerignore` excludes `.env`, `*.db*`, `node_modules`, and `dist`. *Status:* **verified locally** (`docker build -t partrescue:local .`, image `604 MB`, fresh cold start `~1.7 s`, all API/SPA routes HTTP `200`, `POST /api/demo/reset` OK as `node`).
 
 ---
 

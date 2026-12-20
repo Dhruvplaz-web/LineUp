@@ -49,6 +49,6 @@
 - **`npm run build`:** Exit `0` (`server` `tsc` + `client` `tsc -b && vite build`; `556.84 kB` minified / `166.05 kB` gzipped).
 - **Disposable temp-DB HTTP smoke test (port `3099`):** All 11 routes returned HTTP **`200`** — `/api/health`, `/api/impact`, `/api/cluster-risk`, `/manifest.webmanifest`, `/icon.svg`, `/`, `/results`, `/request/test-id`, `/holder`, `/admin`, `/about`.
 - **Admin honest-labelling audit:** Every KPI, chart, and slider on `AdminPage.tsx` carries explicit `Simulated data`, `Proxy`, `Estimated`, or `Assumption` text; zero-denominator rates show `"No data yet"`.
-- **Docker:** CLI installed (`29.7.2`), **Docker Desktop daemon not running** → `docker build` / `docker run` **UNVERIFIED**.
+- **Docker (VERIFIED `2026-12-20`):** `docker build -t partrescue:local .` succeeded on `node:22-bookworm-slim` (`604 MB`), cold start `1,739 ms`, hardened runtime to non-root **`USER node`** (`chown -R node:node /app/server/data`), `/api/health` (`18` holders, `28` parts, `60` stock), `/api/impact`, `/api/cluster-risk`, `/manifest.webmanifest`, `/icon.svg`, and all 6 SPA routes returned HTTP **`200`**. Hingna `6205-2RS` demo invariant verified inside container (`0` exact `<= 5 km`, `h-01` `2.97 km` `verify`, `h-10` `8.97 km` `closed_unit`, phones masked). `POST /api/demo/reset` succeeded as `node`.
 - **Live browser UAT:** `chrome_devtools` MCP disconnected → **UNVERIFIED** visually in Chrome (`1440px` / `375px`).
 - **Branch note:** Local only (`feat/analytics-integration`) — **not pushed, merged, or deployed**.
