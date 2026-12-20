@@ -35,7 +35,7 @@ export function Layout() {
               <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-ink text-surface-elevated">
                 <Wrench className="w-4 h-4" aria-hidden="true" />
               </span>
-              <span className="font-display">LineUp</span>
+              <span className="font-display">PartRescue</span>
             </Link>
             <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border border-amber-400/30 bg-amber-400/10 text-amber-200 shrink-0">
               <AlertTriangle className="w-3 h-3" aria-hidden="true" />
@@ -98,7 +98,7 @@ export function Layout() {
       {/* Desktop Footer */}
       <footer className="relative z-10 hidden md:block border-t border-border bg-surface-elevated">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between text-xs text-text-muted">
-          <span>LineUp · Line-down spare parts rescue network (MIDC Hingna, Nagpur)</span>
+          <span>PartRescue · Line-down spare parts rescue network (MIDC Hingna, Nagpur)</span>
           <span>All listings & metrics are fictional · Demo persona header only (no real auth)</span>
         </div>
       </footer>

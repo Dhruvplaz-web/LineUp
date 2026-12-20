@@ -1,4 +1,4 @@
-# Multi-stage single-service production build for LineUp
+# Multi-stage single-service production build for PartRescue
 FROM node:22-bookworm-slim AS build
 
 WORKDIR /app

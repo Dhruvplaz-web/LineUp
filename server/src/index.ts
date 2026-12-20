@@ -81,5 +81,5 @@ export function createApp(): express.Express {
 const PORT = Number(process.env.PORT ?? 3001);
 const app = createApp();
 app.listen(PORT, () => {
-  console.log(`LineUp server running on http://localhost:${PORT}`);
+  console.log(`PartRescue server running on http://localhost:${PORT}`);
 });

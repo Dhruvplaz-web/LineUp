@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: lineup
+    name: partrescue
     runtime: node
     plan: free
     region: singapore

@@ -185,7 +185,7 @@ export function AdminPage() {
         body: JSON.stringify({ baselineExternalHours: nextHours }),
       });
       if (!res.ok) throw new Error('Could not save baseline sourcing hours assumption');
-      setStatusMessage(`Saved baseline assumption: ${nextHours} hr without LineUp.`);
+      setStatusMessage(`Saved baseline assumption: ${nextHours} hr without PartRescue.`);
       await loadAll();
     } catch (err) {
       setError((err as Error).message);
@@ -397,7 +397,7 @@ export function AdminPage() {
                 {impact.counts.acceptedRequests > 0 ? `${scaledHoursSaved} hr` : 'No data yet'}
               </p>
               <p className="text-xs text-text-muted">
-                Assumption: {baselineHours} hr baseline without LineUp
+                Assumption: {baselineHours} hr baseline without PartRescue
               </p>
             </div>
 

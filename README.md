@@ -1,6 +1,6 @@
-# LineUp
+# PartRescue
 
-A line-down spare parts rescue network for **MIDC Hingna, Nagpur** (`Junction 2027` — Problem 2: *The Missing Spare Part*). When a factory line stops because a bearing, belt, sensor, valve, or motor fails, LineUp helps a maintenance engineer find who nearby holds it — or a conditional equivalent — and ping the top 3 distinct holders at once.
+A line-down spare parts rescue network for **MIDC Hingna, Nagpur** (`Junction 2027` — Problem 2: *The Missing Spare Part*). When a factory line stops because a bearing, belt, sensor, valve, or motor fails, PartRescue helps a maintenance engineer find who nearby holds it — or a conditional equivalent — and ping the top 3 distinct holders at once.
 
 > **All seed data is fictional and labeled `Simulated data` in the UI.** Courier ETAs, baselines, and rupee savings are estimates labeled **`Assumption`** or **`Estimated`**.
 
