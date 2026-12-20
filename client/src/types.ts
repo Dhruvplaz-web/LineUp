@@ -142,6 +142,13 @@ export interface SearchResponse {
 
 export type RequestStatus = 'open' | 'accepted' | 'expired' | 'cancelled';
 export type TargetStatus = 'pinged' | 'accepted' | 'declined' | 'no_response';
+export type DispatchTerms = 'loan_48h' | 'direct_sale' | 'mutual_swap';
+
+export const DISPATCH_TERMS_LABELS: Record<DispatchTerms, string> = {
+  loan_48h: 'Emergency loan · 48-hr replacement',
+  direct_sale: 'Direct emergency sale',
+  mutual_swap: 'MIDC mutual-aid swap',
+};
 
 export interface HolderSummary {
   id: string;
@@ -190,6 +197,8 @@ export interface RequestResponse {
   acceptedHolderId: string | null;
   acceptedAt: string | null;
   deliveredAt: string | null;
+  dispatchTerms: DispatchTerms | null;
+  gatePassId: string | null;
   simulated: boolean;
   targets: RequestTargetItem[];
   acceptedHolder: RequestTargetItem | null;

@@ -16,6 +16,7 @@ const respondSchema = z.object({
   holderId: z.string().trim().min(1),
   action: z.enum(['accept', 'decline']),
   etaMin: z.coerce.number().int().min(1).max(480).optional(),
+  dispatchTerms: z.enum(['loan_48h', 'direct_sale', 'mutual_swap']).optional(),
 });
 
 interface RequestRow {
@@ -30,6 +31,8 @@ interface RequestRow {
   accepted_holder_id: string | null;
   accepted_at: string | null;
   delivered_at: string | null;
+  dispatch_terms: string | null;
+  gate_pass_id: string | null;
   simulated: number;
   matched_canonical_code: string | null;
 }
@@ -132,6 +135,8 @@ function formatRequestResponse(requestId: string) {
     acceptedHolderId: reqRow.accepted_holder_id,
     acceptedAt: reqRow.accepted_at,
     deliveredAt: reqRow.delivered_at,
+    dispatchTerms: reqRow.dispatch_terms,
+    gatePassId: reqRow.gate_pass_id,
     simulated: Boolean(reqRow.simulated),
     targets,
     acceptedHolder: acceptedTarget,
@@ -352,7 +357,7 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
   }
 
   const requestId = String(req.params.id);
-  const { holderId, action, etaMin } = parsed.data;
+  const { holderId, action, etaMin, dispatchTerms } = parsed.data;
   const db = getDb();
   const nowIso = new Date().toISOString();
 
@@ -395,6 +400,8 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
 
     if (action === 'accept') {
       const finalEta = etaMin ?? targetRow.eta_min ?? 20;
+      const finalTerms = dispatchTerms ?? 'loan_48h';
+      const gatePassId = `GP-${crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5)}`;
       // First accept wins: close all other pinged targets as no_response
       db.prepare(
         `UPDATE request_targets SET status = 'accepted', responded_at = ?, eta_min = ? WHERE id = ?`
@@ -410,10 +417,12 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
         SET status = 'accepted',
             accepted_holder_id = ?,
             accepted_at = ?,
+            dispatch_terms = ?,
+            gate_pass_id = ?,
             first_quote_at = COALESCE(first_quote_at, ?)
         WHERE id = ?
       `
-      ).run(holderId, nowIso, nowIso, requestId);
+      ).run(holderId, nowIso, finalTerms, gatePassId, nowIso, requestId);
     } else {
       db.prepare(
         `UPDATE request_targets SET status = 'declined', responded_at = ? WHERE id = ?`

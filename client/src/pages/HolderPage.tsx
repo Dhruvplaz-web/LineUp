@@ -15,9 +15,11 @@ import {
 } from 'lucide-react';
 import { usePersona } from '../context/PersonaContext';
 import {
+  DISPATCH_TERMS_LABELS,
   HOLDER_TYPE_LABELS,
   type CsvPreviewResponse,
   type CsvPreviewRow,
+  type DispatchTerms,
   type HolderInboxItem,
   type HolderSummary,
   type StockItem,
@@ -55,6 +57,7 @@ export function HolderPage() {
   // Inbox state
   const [inbox, setInbox] = useState<HolderInboxItem[]>([]);
   const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
+  const [termsDrafts, setTermsDrafts] = useState<Record<string, DispatchTerms>>({});
   const [loadingInbox, setLoadingInbox] = useState(true);
   const [inboxError, setInboxError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -183,14 +186,18 @@ export function HolderPage() {
     setActionMessage(null);
     try {
       const etaNum = Number(etaDrafts[item.targetId] ?? item.etaMin ?? 20);
+      const dispatchTerms: DispatchTerms = termsDrafts[item.targetId] ?? 'loan_48h';
       const res = await apiFetch(`/api/requests/${encodeURIComponent(item.requestId)}/respond`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           holderId: selectedHolderId,
           action,
-          ...(action === 'accept' && Number.isFinite(etaNum) && etaNum > 0
-            ? { etaMin: Math.round(etaNum) }
+          ...(action === 'accept'
+            ? {
+                ...(Number.isFinite(etaNum) && etaNum > 0 ? { etaMin: Math.round(etaNum) } : {}),
+                dispatchTerms,
+              }
             : {}),
         }),
       });
@@ -500,8 +507,33 @@ export function HolderPage() {
                           max={480}
                           value={etaDrafts[item.targetId] ?? ''}
                           onChange={(e) => setEtaDrafts((prev) => ({ ...prev, [item.targetId]: e.target.value }))}
-                          className="w-32 min-h-[44px] px-3 rounded border border-border bg-surface-elevated text-sm tabular-nums"
+                          className="w-28 min-h-[44px] px-3 rounded border border-border bg-surface-elevated text-sm tabular-nums"
                         />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label htmlFor={`terms-${item.targetId}`} className="block text-xs font-medium text-text-muted">
+                          Dispatch terms
+                        </label>
+                        <select
+                          id={`terms-${item.targetId}`}
+                          value={termsDrafts[item.targetId] ?? 'loan_48h'}
+                          onChange={(e) =>
+                            setTermsDrafts((prev) => ({
+                              ...prev,
+                              [item.targetId]: e.target.value as DispatchTerms,
+                            }))
+                          }
+                          className="min-h-[44px] px-2.5 rounded border border-border bg-surface-elevated text-xs font-medium"
+                        >
+                          {(Object.entries(DISPATCH_TERMS_LABELS) as Array<[DispatchTerms, string]>).map(
+                            ([val, label]) => (
+                              <option key={val} value={val}>
+                                {label}
+                              </option>
+                            )
+                          )}
+                        </select>
                       </div>
 
                       <div className="flex items-center gap-2">

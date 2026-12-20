@@ -68,6 +68,8 @@ function createSchema(db: Database.Database): void {
       accepted_holder_id TEXT REFERENCES holders(id) ON DELETE SET NULL,
       accepted_at TEXT,
       delivered_at TEXT,
+      dispatch_terms TEXT,
+      gate_pass_id TEXT,
       simulated INTEGER NOT NULL DEFAULT 1
     );
 
@@ -92,6 +94,16 @@ function createSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_targets_request ON request_targets(request_id);
     CREATE INDEX IF NOT EXISTS idx_targets_holder ON request_targets(holder_id);
   `);
+
+  // Safe idempotent migration for pre-existing DB files
+  const reqCols = db.prepare('PRAGMA table_info(requests)').all() as Array<{ name: string }>;
+  const colNames = new Set(reqCols.map((c) => c.name));
+  if (!colNames.has('dispatch_terms')) {
+    db.exec('ALTER TABLE requests ADD COLUMN dispatch_terms TEXT');
+  }
+  if (!colNames.has('gate_pass_id')) {
+    db.exec('ALTER TABLE requests ADD COLUMN gate_pass_id TEXT');
+  }
 }
 
 export function seedDatabase(db: Database.Database, forceReset = false): void {

@@ -6,13 +6,23 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Copy,
+  FileText,
   Lock,
+  MessageSquare,
   Phone,
+  Printer,
   RefreshCw,
+  X,
   XCircle,
 } from 'lucide-react';
 import { usePersona } from '../context/PersonaContext';
-import { HOLDER_TYPE_LABELS, type RequestResponse, type TargetStatus } from '../types';
+import {
+  DISPATCH_TERMS_LABELS,
+  HOLDER_TYPE_LABELS,
+  type RequestResponse,
+  type TargetStatus,
+} from '../types';
 
 function formatDuration(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -60,6 +70,17 @@ export function RequestPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [showGatePass, setShowGatePass] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState(false);
+
+  useEffect(() => {
+    if (!showGatePass) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setShowGatePass(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showGatePass]);
 
   async function fetchRequest(signal?: AbortSignal, silent = false) {
     if (!id) return;
@@ -199,28 +220,86 @@ export function RequestPage() {
         </div>
 
         {/* Winning Holder Contact Reveal */}
-        {reqData.status === 'accepted' && reqData.acceptedHolder && (
-          <div className="p-4 rounded-lg border-2 border-success bg-green-50 space-y-2">
-            <div className="flex items-center gap-2 text-green-900 font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
-              Holder confirmed! Contact revealed.
+        {reqData.status === 'accepted' && reqData.acceptedHolder && (() => {
+          const holder = reqData.acceptedHolder;
+          const termsLabel = reqData.dispatchTerms
+            ? DISPATCH_TERMS_LABELS[reqData.dispatchTerms]
+            : DISPATCH_TERMS_LABELS.loan_48h;
+          const gatePassId = reqData.gatePassId ?? `GP-${reqData.id.slice(-5).toUpperCase()}`;
+          const waDigits = holder.contactPhone.replace(/\D/g, '');
+          const waTarget = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+          const handoffMsg = [
+            `PartRescue Emergency Dispatch (${gatePassId})`,
+            `Part: ${holder.canonicalCode ?? reqData.partQuery} (Qty ${holder.qty ?? 1} ${holder.unit ?? 'pcs'})`,
+            `From: ${holder.holderName} (${holder.estate})`,
+            `Terms: ${termsLabel}`,
+            `Est. ETA: ~${holder.etaMin ?? '?'} min (simulated)`,
+            `Ref: ${reqData.id}`,
+          ].join('\n');
+
+          return (
+            <div className="p-4 rounded-lg border-2 border-success bg-green-50 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-green-900 font-bold text-sm">
+                  <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  Holder confirmed! Contact revealed.
+                </div>
+                <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-white border border-green-300 text-green-900">
+                  Gate-Pass: {gatePassId}
+                </span>
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-base font-bold text-text-primary">{holder.holderName}</p>
+                <p className="text-sm text-green-950">
+                  {HOLDER_TYPE_LABELS[holder.holderType]} · {holder.estate} ·{' '}
+                  <strong>ETA ~{holder.etaMin ?? '?'} min</strong> (simulated courier)
+                </p>
+                <p className="text-xs font-medium text-green-900">Terms: {termsLabel}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <a
+                  href={`tel:${holder.contactPhone}`}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded bg-success text-white font-semibold text-sm"
+                >
+                  <Phone className="w-4 h-4" aria-hidden="true" />
+                  {holder.contactPhone}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowGatePass(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-green-300 bg-white text-green-950 text-xs font-semibold hover:bg-green-100 cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" aria-hidden="true" />
+                  Print Gate-Pass
+                </button>
+                <a
+                  href={`https://wa.me/${waTarget}?text=${encodeURIComponent(handoffMsg)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-green-300 bg-white text-green-950 text-xs font-semibold hover:bg-green-100"
+                >
+                  <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                  WhatsApp handoff
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(handoffMsg);
+                    setCopiedMsg(true);
+                    window.setTimeout(() => setCopiedMsg(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border bg-white text-text-primary text-xs font-semibold hover:bg-surface cursor-pointer"
+                >
+                  <Copy className="w-4 h-4" aria-hidden="true" />
+                  {copiedMsg ? 'Copied!' : 'Copy details'}
+                </button>
+              </div>
+              <p className="text-[11px] text-green-900">
+                Simulated demo phone number · Gate-pass is for demo dispatch workflow (not a tax invoice).
+              </p>
             </div>
-            <p className="text-base font-bold text-text-primary">
-              {reqData.acceptedHolder.holderName}
-            </p>
-            <p className="text-sm text-green-950">
-              {HOLDER_TYPE_LABELS[reqData.acceptedHolder.holderType]} · {reqData.acceptedHolder.estate} ·{' '}
-              <strong>ETA ~{reqData.acceptedHolder.etaMin ?? '?'} min</strong> (simulated courier)
-            </p>
-            <a
-              href={`tel:${reqData.acceptedHolder.contactPhone}`}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded bg-success text-white font-semibold text-sm"
-            >
-              <Phone className="w-4 h-4" aria-hidden="true" />
-              {reqData.acceptedHolder.contactPhone}
-            </a>
-          </div>
-        )}
+          );
+        })()}
 
         {reqData.status === 'open' && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted pt-1 border-t border-border">
@@ -300,6 +379,106 @@ export function RequestPage() {
           ))}
         </div>
       </section>
+
+      {/* Printable Official Digital Gate-Pass Modal */}
+      {showGatePass && reqData.acceptedHolder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gate-pass-title"
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setShowGatePass(false)}
+        >
+          <div
+            className="gate-pass-sheet bg-white text-text-primary border border-border rounded-lg max-w-xl w-full shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-text-primary text-surface-elevated p-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+                  PartRescue · MIDC Hingna Emergency Dispatch
+                </p>
+                <h2 id="gate-pass-title" className="text-xl font-bold mt-1">
+                  Returnable / Emergency Gate-Pass
+                </h2>
+                <p className="font-mono text-xs text-zinc-300 mt-0.5">
+                  PASS ID: {reqData.gatePassId ?? `GP-${reqData.id.slice(-5).toUpperCase()}`} · REF: {reqData.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close gate pass"
+                onClick={() => setShowGatePass(false)}
+                className="no-print min-w-[36px] min-h-[36px] rounded hover:bg-white/10 inline-flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface rounded border border-border p-3 text-xs">
+                <div>
+                  <p className="text-text-muted uppercase font-semibold">Issuing holder</p>
+                  <p className="font-bold text-text-primary">{reqData.acceptedHolder.holderName}</p>
+                  <p className="text-text-muted">{reqData.acceptedHolder.estate} · {reqData.acceptedHolder.contactPhone}</p>
+                </div>
+                <div>
+                  <p className="text-text-muted uppercase font-semibold">Authorized part</p>
+                  <p className="font-mono font-bold text-text-primary">
+                    {reqData.acceptedHolder.canonicalCode ?? reqData.partQuery}
+                  </p>
+                  <p className="text-text-muted">
+                    Qty: {reqData.acceptedHolder.qty ?? 1} {reqData.acceptedHolder.unit ?? 'pcs'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-text-muted uppercase font-semibold">Dispatch terms</p>
+                  <p className="font-semibold text-text-primary">
+                    {reqData.dispatchTerms ? DISPATCH_TERMS_LABELS[reqData.dispatchTerms] : DISPATCH_TERMS_LABELS.loan_48h}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-text-muted uppercase font-semibold">Issued / ETA</p>
+                  <p className="font-semibold text-text-primary tabular-nums">
+                    {new Date(reqData.acceptedAt ?? reqData.createdAt).toLocaleString('en-IN')}
+                  </p>
+                  <p className="text-text-muted">Est. transit ~{reqData.acceptedHolder.etaMin ?? '?'} min (simulated)</p>
+                </div>
+              </div>
+
+              <div className="border border-dashed border-zinc-400 rounded p-3 text-xs space-y-3">
+                <p className="font-semibold uppercase text-text-muted">Security gate clearance sign-off</p>
+                <div className="grid grid-cols-2 gap-4 pt-4">
+                  <div className="border-t border-zinc-400 pt-1 text-text-muted">Storekeeper / Issuer</div>
+                  <div className="border-t border-zinc-400 pt-1 text-text-muted">Runner / Receiving Engineer</div>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-text-muted">
+                Simulated demo data. This slip accelerates factory gate exit and handover tracking; settle GST invoicing or 48-hr replacement directly between parties.
+              </p>
+
+              <div className="no-print flex items-center justify-end gap-2 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowGatePass(false)}
+                  className="min-h-[40px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded bg-text-primary text-surface-elevated text-xs font-semibold cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" aria-hidden="true" />
+                  Print slip
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
