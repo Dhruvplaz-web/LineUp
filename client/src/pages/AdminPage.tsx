@@ -10,6 +10,32 @@ import {
 import { usePersona } from '../context/PersonaContext';
 import { HOLDER_TYPE_LABELS, type ClusterRiskResponse, type ImpactResponse } from '../types';
 
+interface AdminImpactExtended extends ImpactResponse {
+  assumptions: ImpactResponse['assumptions'] & {
+    deliveryIsSimulated?: boolean;
+    hiddenStockDefinition?: string;
+  };
+  counts: ImpactResponse['counts'] & {
+    pendingRequestsCount?: number;
+    eligibleTargets?: number;
+    closedByWinnerTargets?: number;
+    statusBreakdown?: { open: number; accepted: number; expired: number; cancelled: number };
+  };
+  estateBreakdown?: Array<{
+    estate: string;
+    holders: number;
+    stockRows: number;
+    acceptedRescues: number;
+  }>;
+  metrics: ImpactResponse['metrics'] & {
+    medianMinutesToFirstQuote?: number | null;
+  };
+}
+
+interface AdminRiskExtended extends ClusterRiskResponse {
+  atRisk: Array<ClusterRiskResponse['atRisk'][number] & { suggestedAction?: string }>;
+}
+
 function formatInr(amount: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -18,14 +44,73 @@ function formatInr(amount: number): string {
   }).format(amount);
 }
 
+function HorizontalBarChart({
+  title,
+  unitLabel,
+  badge,
+  rows,
+  emptyText,
+}: {
+  title: string;
+  unitLabel: string;
+  badge: string;
+  rows: Array<{ label: string; value: number; color: string; hint?: string }>;
+  emptyText: string;
+}) {
+  const maxVal = Math.max(0, ...rows.map((r) => r.value));
+  const totalVal = rows.reduce((sum, r) => sum + r.value, 0);
+
+  return (
+    <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-3 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-text-primary">{title}</h3>
+          <p className="text-xs text-text-muted">Units: {unitLabel}</p>
+        </div>
+        <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 border border-amber-200 text-amber-900 shrink-0">
+          {badge}
+        </span>
+      </div>
+
+      {totalVal === 0 ? (
+        <p className="text-xs text-text-muted py-6 text-center border border-dashed border-border rounded bg-surface">
+          {emptyText}
+        </p>
+      ) : (
+        <div className="space-y-2.5" role="img" aria-label={`${title}: ${rows.map((r) => `${r.label} ${r.value}`).join(', ')}`}>
+          {rows.map((row) => {
+            const pct = maxVal > 0 ? Math.max(row.value > 0 ? 4 : 0, (row.value / maxVal) * 100) : 0;
+            return (
+              <div key={row.label} className="space-y-1">
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="font-medium text-text-primary truncate">{row.label}</span>
+                  <span className="font-mono font-semibold tabular-nums shrink-0">
+                    {row.value}
+                    {row.hint ? <span className="text-text-muted font-sans font-normal"> · {row.hint}</span> : null}
+                  </span>
+                </div>
+                <svg viewBox="0 0 100 6" className="w-full h-2.5 rounded overflow-hidden bg-surface" preserveAspectRatio="none" aria-hidden="true">
+                  <rect x="0" y="0" width={pct} height="6" rx="2" fill={row.color} />
+                </svg>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdminPage() {
   const { apiFetch } = usePersona();
-  const [impact, setImpact] = useState<ImpactResponse | null>(null);
-  const [risk, setRisk] = useState<ClusterRiskResponse | null>(null);
+  const [impact, setImpact] = useState<AdminImpactExtended | null>(null);
+  const [risk, setRisk] = useState<AdminRiskExtended | null>(null);
   const [costPerHour, setCostPerHour] = useState<number>(150000);
+  const [baselineHours, setBaselineHours] = useState<number>(6);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingCost, setSavingCost] = useState(false);
+  const [savingBaseline, setSavingBaseline] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -41,11 +126,12 @@ export function AdminPage() {
       if (!impRes.ok || !riskRes.ok) {
         throw new Error('Failed to load admin dashboard data.');
       }
-      const impJson = (await impRes.json()) as ImpactResponse;
-      const riskJson = (await riskRes.json()) as ClusterRiskResponse;
+      const impJson = (await impRes.json()) as AdminImpactExtended;
+      const riskJson = (await riskRes.json()) as AdminRiskExtended;
       setImpact(impJson);
       setRisk(riskJson);
       setCostPerHour(impJson.assumptions.downtimeCostPerHour);
+      setBaselineHours(impJson.assumptions.baselineExternalHours);
     } catch (err) {
       if ((err as Error).name === 'AbortError') return;
       setError((err as Error).message || 'Unable to load admin data.');
@@ -68,12 +154,31 @@ export function AdminPage() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ downtimeCostPerHour: nextValue }),
       });
-      if (!res.ok) throw new Error('Could not save assumption');
+      if (!res.ok) throw new Error('Could not save downtime cost assumption');
       setStatusMessage(`Saved downtime cost assumption: ${formatInr(nextValue)}/hr.`);
+      await loadAll();
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setSavingCost(false);
+    }
+  }
+
+  async function persistBaselineHours(nextHours: number) {
+    setSavingBaseline(true);
+    try {
+      const res = await apiFetch('/api/settings/baseline-hours', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ baselineExternalHours: nextHours }),
+      });
+      if (!res.ok) throw new Error('Could not save baseline sourcing hours assumption');
+      setStatusMessage(`Saved baseline assumption: ${nextHours} hr without PartRescue.`);
+      await loadAll();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSavingBaseline(false);
     }
   }
 
@@ -97,9 +202,34 @@ export function AdminPage() {
     }
   }
 
-  const estimatedSaved = impact
-    ? Math.round(impact.metrics.downtimeHoursSaved * costPerHour)
+  const scaledHoursSaved = impact
+    ? impact.assumptions.baselineExternalHours > 0
+      ? Number(
+          Math.max(
+            0,
+            impact.counts.acceptedRequests * baselineHours -
+              (impact.counts.acceptedRequests * (impact.metrics.avgRequestToPartMin ?? 0)) / 60
+          ).toFixed(1)
+        )
+      : 0
     : 0;
+  const estimatedSaved = Math.round(scaledHoursSaved * costPerHour);
+
+  const statusRows = impact?.counts.statusBreakdown
+    ? [
+        { label: 'Accepted', value: impact.counts.statusBreakdown.accepted, color: '#15803D' },
+        { label: 'Open (pending)', value: impact.counts.statusBreakdown.open, color: '#D97706' },
+        { label: 'Expired (all declined)', value: impact.counts.statusBreakdown.expired, color: '#DC2626' },
+        { label: 'Cancelled', value: impact.counts.statusBreakdown.cancelled, color: '#71717A' },
+      ]
+    : [];
+
+  const estateRows = (impact?.estateBreakdown ?? []).map((e) => ({
+    label: e.estate,
+    value: e.stockRows,
+    color: e.estate === 'Hingna' ? '#D97706' : '#111111',
+    hint: `${e.holders} holders · ${e.acceptedRescues} rescues`,
+  }));
 
   return (
     <div className="space-y-6">
@@ -113,7 +243,7 @@ export function AdminPage() {
             </span>
           </div>
           <p className="text-xs text-text-muted">
-            All metrics update live as requests are created and accepted across MIDC Hingna.
+            Metrics update live from SQLite. All seed listings, ETAs, and savings are simulated estimates.
           </p>
         </div>
 
@@ -185,14 +315,20 @@ export function AdminPage() {
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-1">
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
-                Minutes to first quote
+                Time to first quote (accepted)
               </p>
               <p className="text-3xl font-bold tabular-nums">
-                {impact.metrics.avgMinutesToFirstQuote !== null
-                  ? `${impact.metrics.avgMinutesToFirstQuote} min`
-                  : '—'}
+                {impact.metrics.medianMinutesToFirstQuote !== null && impact.metrics.medianMinutesToFirstQuote !== undefined
+                  ? `${impact.metrics.medianMinutesToFirstQuote} min`
+                  : impact.metrics.avgMinutesToFirstQuote !== null
+                    ? `${impact.metrics.avgMinutesToFirstQuote} min`
+                    : 'No data yet'}
               </p>
-              <p className="text-xs text-text-muted">Core urgency metric across requests</p>
+              <p className="text-xs text-text-muted tabular-nums">
+                {impact.metrics.avgMinutesToFirstQuote !== null
+                  ? `Median shown · Mean ${impact.metrics.avgMinutesToFirstQuote} min · ${impact.counts.pendingRequestsCount ?? 0} pending (excluded)`
+                  : `Simulated data · ${impact.counts.pendingRequestsCount ?? 0} pending`}
+              </p>
             </div>
 
             <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-1">
@@ -202,22 +338,24 @@ export function AdminPage() {
               <p className="text-3xl font-bold tabular-nums">
                 {impact.metrics.avgRequestToPartMin !== null
                   ? `${impact.metrics.avgRequestToPartMin} min`
-                  : '—'}
+                  : 'No data yet'}
               </p>
-              <p className="text-xs text-text-muted">Accept lag + simulated courier ETA</p>
+              <p className="text-xs text-text-muted">
+                Estimated · Accept lag + simulated courier ETA
+              </p>
             </div>
 
             <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-1">
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
-                Hidden-stock hit rate
+                Hidden-stock hit rate (proxy)
               </p>
               <p className="text-3xl font-bold tabular-nums">
                 {impact.metrics.hiddenStockHitRatePct !== null
                   ? `${impact.metrics.hiddenStockHitRatePct}%`
-                  : '—'}
+                  : 'No data yet'}
               </p>
               <p className="text-xs text-text-muted">
-                {impact.metrics.hiddenStockHits} of {impact.counts.acceptedRequests} rescues from non-dealers
+                Simulated proxy · {impact.metrics.hiddenStockHits} of {impact.counts.acceptedRequests} rescues from non-dealers
               </p>
             </div>
 
@@ -228,89 +366,140 @@ export function AdminPage() {
               <p className="text-3xl font-bold tabular-nums">
                 {impact.metrics.holderResponseRatePct !== null
                   ? `${impact.metrics.holderResponseRatePct}%`
-                  : '—'}
+                  : 'No data yet'}
               </p>
-              <p className="text-xs text-text-muted">
-                {impact.counts.respondedTargets} of {impact.counts.totalTargets} pinged holders replied
+              <p className="text-xs text-text-muted tabular-nums">
+                {impact.counts.respondedTargets} of {impact.counts.eligibleTargets ?? impact.counts.totalTargets} eligible ({impact.counts.closedByWinnerTargets ?? 0} auto-closed excluded)
               </p>
             </div>
 
             <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-1">
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
-                Downtime hours saved
+                Downtime hours saved (est.)
               </p>
               <p className="text-3xl font-bold tabular-nums">
-                {impact.metrics.downtimeHoursSaved} hr
+                {impact.counts.acceptedRequests > 0 ? `${scaledHoursSaved} hr` : 'No data yet'}
               </p>
               <p className="text-xs text-text-muted">
-                Assumes {impact.assumptions.baselineExternalHours} hr external sourcing baseline
+                Assumption: {baselineHours} hr baseline without PartRescue
               </p>
             </div>
 
             <div className="bg-surface-elevated border border-border rounded-lg p-5 space-y-1">
               <p className="text-xs font-medium text-text-muted uppercase tracking-wider">
-                Idle stock used
+                Idle stock used (simulated)
               </p>
               <p className="text-3xl font-bold tabular-nums">
                 {impact.metrics.idleStockUsedCount}
               </p>
-              <p className="text-xs text-text-muted">
-                Completed rescues ({impact.counts.totalRequests} total requests)
+              <p className="text-xs text-text-muted tabular-nums">
+                Accepted rescues ({impact.counts.totalRequests} total requests)
               </p>
             </div>
           </section>
 
-          {/* Adjustable Rs/hour Assumption Slider */}
-          <section className="bg-surface-elevated border border-amber-300 rounded-lg p-5 space-y-4">
+          {/* Accessible SVG Charts */}
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <HorizontalBarChart
+              title="Request Outcomes"
+              unitLabel="requests"
+              badge="Simulated data"
+              rows={statusRows}
+              emptyText="No requests logged yet — run a search & ping holders to populate."
+            />
+            <HorizontalBarChart
+              title="Network Stock by Estate"
+              unitLabel="stock rows"
+              badge="Simulated data"
+              rows={estateRows}
+              emptyText="No estate stock rows found."
+            />
+          </section>
+
+          {/* Adjustable Assumptions Panel */}
+          <section className="bg-surface-elevated border border-amber-300 rounded-lg p-5 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-amber-100 text-amber-900 border border-amber-300">
-                    Assumption
+                    Assumption · Estimated
                   </span>
                   <h2 className="text-base font-bold">Estimated Downtime Value Saved</h2>
                 </div>
                 <p className="text-xs text-text-muted">
-                  Adjust factory line downtime cost per hour to estimate rupee impact. {impact.assumptions.note}
+                  Vendor blogs cite wide MSME downtime ranges (~₹50,000 to &gt;₹5 lakh/hr); these are unverified vendor claims, not studies. Adjust both inputs below.
                 </p>
               </div>
               <p className="text-3xl font-bold tabular-nums text-accent">
-                {formatInr(estimatedSaved)}
+                {impact.counts.acceptedRequests > 0 ? formatInr(estimatedSaved) : 'No data yet'}
               </p>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <label htmlFor="downtime-slider" className="font-semibold">
-                  Downtime cost per hour (Assumption)
-                </label>
-                <span className="font-mono font-bold tabular-nums">
-                  {formatInr(costPerHour)} / hr
-                </span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm gap-2">
+                  <label htmlFor="downtime-slider" className="font-semibold">
+                    Downtime cost / hr (Assumption)
+                  </label>
+                  <span className="font-mono font-bold tabular-nums shrink-0">
+                    {formatInr(costPerHour)}
+                  </span>
+                </div>
+                <input
+                  id="downtime-slider"
+                  type="range"
+                  min={25000}
+                  max={500000}
+                  step={5000}
+                  value={costPerHour}
+                  onChange={(e) => setCostPerHour(Number(e.target.value))}
+                  className="w-full accent-amber-600 cursor-pointer"
+                />
+                <div className="flex items-center justify-between text-xs text-text-muted tabular-nums">
+                  <span>₹25,000 / hr</span>
+                  <button
+                    type="button"
+                    disabled={savingCost}
+                    onClick={() => void persistCostPerHour(costPerHour)}
+                    className="min-h-[44px] px-2 text-accent font-semibold underline cursor-pointer"
+                  >
+                    {savingCost ? 'Saving…' : 'Save ₹/hr'}
+                  </button>
+                  <span>₹5,00,000 / hr</span>
+                </div>
               </div>
-              <input
-                id="downtime-slider"
-                type="range"
-                min={25000}
-                max={500000}
-                step={5000}
-                value={costPerHour}
-                onChange={(e) => setCostPerHour(Number(e.target.value))}
-                onMouseUp={(e) => void persistCostPerHour(Number((e.target as HTMLInputElement).value))}
-                onTouchEnd={(e) => void persistCostPerHour(Number((e.target as HTMLInputElement).value))}
-                className="w-full accent-amber-600 cursor-pointer"
-              />
-              <div className="flex items-center justify-between text-xs text-text-muted tabular-nums">
-                <span>₹25,000 / hr</span>
-                <button
-                  type="button"
-                  disabled={savingCost}
-                  onClick={() => void persistCostPerHour(costPerHour)}
-                  className="text-accent font-semibold underline cursor-pointer"
-                >
-                  {savingCost ? 'Saving…' : 'Save assumption'}
-                </button>
-                <span>₹5,00,000 / hr</span>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm gap-2">
+                  <label htmlFor="baseline-slider" className="font-semibold">
+                    Baseline search time (Assumption)
+                  </label>
+                  <span className="font-mono font-bold tabular-nums shrink-0">
+                    {baselineHours} hr
+                  </span>
+                </div>
+                <input
+                  id="baseline-slider"
+                  type="range"
+                  min={1}
+                  max={24}
+                  step={0.5}
+                  value={baselineHours}
+                  onChange={(e) => setBaselineHours(Number(e.target.value))}
+                  className="w-full accent-amber-600 cursor-pointer"
+                />
+                <div className="flex items-center justify-between text-xs text-text-muted tabular-nums">
+                  <span>1 hr</span>
+                  <button
+                    type="button"
+                    disabled={savingBaseline}
+                    onClick={() => void persistBaselineHours(baselineHours)}
+                    className="min-h-[44px] px-2 text-accent font-semibold underline cursor-pointer"
+                  >
+                    {savingBaseline ? 'Saving…' : 'Save baseline'}
+                  </button>
+                  <span>24 hr</span>
+                </div>
               </div>
             </div>
           </section>
@@ -320,23 +509,28 @@ export function AdminPage() {
       {/* Cluster Risk View */}
       {risk && (
         <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-accent" aria-hidden="true" />
-            <div>
-              <h2 className="text-base font-bold">
-                Cluster Risk · Single-source parts within {risk.radiusKm} km of Hingna
-              </h2>
-              <p className="text-xs text-text-muted">
-                Flags parts with active request demand held by only 0 or 1 holder inside {risk.radiusKm} km.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
+              <div>
+                <h2 className="text-base font-bold">
+                  Cluster Risk · Exact parts within {risk.radiusKm} km of Hingna
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Counts distinct holders per exact canonical code (equivalents are never merged silently).
+                </p>
+              </div>
             </div>
+            <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 border border-amber-200 text-amber-900">
+              Simulated data
+            </span>
           </div>
 
           {risk.atRisk.length === 0 ? (
             <div className="p-5 rounded border border-dashed border-border bg-surface text-xs text-text-muted">
               No demanded single-source parts flagged yet. Place a request (e.g. for{' '}
               <code className="font-mono text-text-primary">6205 2rs bearing</code> or{' '}
-              <code className="font-mono text-text-primary">5/2 solenoid valve 24V</code>) to see live demand risk here.
+              <code className="font-mono text-text-primary">5/2 solenoid valve 24V</code>) to see live exposure here.
             </div>
           ) : (
             <div className="space-y-2">
@@ -345,7 +539,7 @@ export function AdminPage() {
                   key={item.partId}
                   className="p-4 rounded border border-amber-300 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <AlertTriangle className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
                       <span className="font-mono text-sm font-bold">{item.canonicalCode}</span>
@@ -354,6 +548,11 @@ export function AdminPage() {
                       </span>
                     </div>
                     <p className="text-xs text-amber-950">{item.name}</p>
+                    {item.suggestedAction && (
+                      <p className="text-xs font-medium text-amber-950">
+                        Action: {item.suggestedAction}
+                      </p>
+                    )}
                     {item.nearbyHolders.length > 0 && (
                       <p className="text-xs text-amber-900">
                         Only holder within {risk.radiusKm} km: {item.nearbyHolders[0].holderName} (
@@ -362,8 +561,8 @@ export function AdminPage() {
                     )}
                   </div>
                   <div className="text-xs font-semibold tabular-nums shrink-0 sm:text-right">
-                    <div>{item.demandCount} requests</div>
-                    <div className="text-amber-900">{item.holdersWithin10Km} holder within 10 km</div>
+                    <div>{item.demandCount} request{item.demandCount === 1 ? '' : 's'}</div>
+                    <div className="text-amber-900">{item.holdersWithin10Km} distinct holder{item.holdersWithin10Km === 1 ? '' : 's'} ≤ 10 km</div>
                   </div>
                 </div>
               ))}
@@ -395,7 +594,7 @@ export function AdminPage() {
           {risk.singleSourceWatchlist.length > 0 && (
             <div className="pt-3 border-t border-border space-y-2">
               <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                Structural watchlist (0 or 1 holder within 10 km, no requests yet)
+                Structural watchlist (0 or 1 distinct holder ≤ 10 km, no requests yet)
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {risk.singleSourceWatchlist.map((item) => (
