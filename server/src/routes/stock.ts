@@ -319,7 +319,11 @@ stockRouter.post(
     });
 
     const headers = parsed.meta.fields ?? [];
-    if (headers.length === 0 || parsed.data.length === 0) {
+    const qtyCol = findHeader(headers, ['qty', 'quantity', 'count', 'stock', 'avail', 'bal', 'onhand', 'nos']);
+    // PapaParse promotes the first inventory row to headers on headerless name/quantity input.
+    // Keep arbitrary text labels valid, but reject a quantity such as "4" or "4 pcs".
+    const firstRowIsStock = !qtyCol && /^\d+(?:\.\d+)?\s*[a-z]*$/i.test(headers[1] ?? '');
+    if (headers.length === 0 || parsed.data.length === 0 || firstRowIsStock) {
       res.status(400).json({ error: 'CSV must include a header row and at least one data row.' });
       return;
     }
@@ -330,7 +334,6 @@ stockRouter.post(
         'rawname', 'partname', 'itemdesc', 'description', 'desc',
         'material', 'item', 'part', 'title', 'spare', 'name',
       ]) ?? headers[0];
-    const qtyCol = findHeader(headers, ['qty', 'quantity', 'count', 'stock', 'avail', 'bal', 'onhand', 'nos']);
     const unitCol = findHeader(headers, ['unit', 'uom', 'units']);
     const condCol = findHeader(headers, ['condition', 'cond', 'state', 'status']);
 
