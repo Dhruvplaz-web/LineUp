@@ -38,3 +38,21 @@
 | `lucide-react` | https://www.npmjs.com/package/lucide-react | `ISC` | **USED (existing)** | UI iconography in `client`. |
 | `better-sqlite3` | https://www.npmjs.com/package/better-sqlite3 | `MIT` | **USED (existing)** | Synchronous ACID SQLite transactions in `server`. |
 | `SKF` / `NSK` / `NTN` / `Timken` / `NBC` specs | Official manufacturer guides | Technical facts / ISO standards | **FACT REFERENCE** | Bearing dimensions & ISO 5753-1 clearances implemented from scratch as domain rules. |
+
+## v2 Additions (`2026-12-20`, Branch `solo/research-v2-upgrades`)
+
+| Component / Repo | URL | Verified Licence | Decision | Attribution / Notes |
+|---|---|---|---|---|
+| `phiclin/iso-bearing-engineering-reference` | https://github.com/phiclin/iso-bearing-engineering-reference | `MIT` | **IDEA ONLY** | Verified TS ISO 281/286 reference; not bundled. |
+| `zqmbearings/bearing-iso-reference` | https://github.com/zqmbearings/bearing-iso-reference | `MIT` | **IDEA ONLY** | Verified ISO 15/281 + relubrication formula; not bundled. |
+| `gumyr/cq_warehouse` | https://github.com/gumyr/cq_warehouse | `Apache-2.0` | **NOT USED** | Python CAD library; wrong stack. |
+| `kurisuu6/bearing-dt-rag-llm` | https://github.com/kurisuu6/bearing-dt-rag-llm | `NONE` | **IDEA ONLY** | Unlicensed RAG experiment. |
+| `soldair/node-qrcode` (npm v1.5.4) | https://github.com/soldair/node-qrcode | `MIT` | **NOT ADDED** | Larger than `react-qr-code`; deferred. |
+| `react-qr-code` (npm v2.2.0) | https://www.npmjs.com/package/react-qr-code | `MIT` | **CANDIDATE (19.5 KB)** | Evaluable for Gate-Pass pickup QR verification — zero heavy deps. |
+| `qrcode.react` (npm v4.2.0) | https://www.npmjs.com/package/qrcode.react | `ISC` | **NOT ADDED** | `react-qr-code` is smaller (`19.5 KB` vs `112.3 KB`). |
+| `@indic-transliteration/sanscript` (npm v2.0.0) | https://github.com/indic-transliteration/sanscript.js | `MIT` | **NOT ADDED** | `629.5 KB` unpacked; our tiny deterministic Indic map covers core part words with 0 KB deps. |
+| `flexsearch` (npm v0.8.212) | https://www.npmjs.com/package/flexsearch | `Apache-2.0` | **NOT ADDED** | `2.28 MB` unpacked; overkill at pilot scale. |
+| `leaflet.heat` (npm v1.0.1) | https://www.npmjs.com/package/leaflet.heat | `BSD-2-Clause` | **NOT ADDED** | Backlog candidate for cluster-risk heatmap. |
+| `leaflet-routing-machine` (npm v3.2.12) | https://www.npmjs.com/package/leaflet-routing-machine | `ISC` | **SKIP** | Unmaintained since `2018-09-28`, `1.6 MB` unpacked. |
+| `@tanstack/react-virtual` (npm v3.15.4) | https://www.npmjs.com/package/@tanstack/react-virtual | `MIT` | **NOT ADDED** | Backlog when stock table > 1,000 rows. |
+| `slugify` (npm v1.6.9) | https://www.npmjs.com/package/slugify | `MIT` | **SKIP** | Custom `normalize()` preserves industrial part codes far better. |

@@ -184,3 +184,54 @@ We implemented all **8 high-impact upgrades** on branch `research-upgrades` with
 ## 12. Full Source List
 
 All **105 sources** (id, type A–I, title, URL, access date, last-updated date, licence, relevance 1–5, evidence notes) are recorded in [sources.csv](./sources.csv). Third-party licence decisions are in [LICENCE_LEDGER.md](./LICENCE_LEDGER.md).
+
+
+---
+
+## v2 International Addendum (`2026-12-20`, Branch `solo/research-v2-upgrades`)
+
+### Executive Summary — What Changed Since v1
+- Expanded from **105** to **169 unique public sources (`S001`–`S169`, zero duplicate URLs)** across **all 9 types (A–I)** and **13+ countries/regions outside India** (US, Canada, UK, Germany, France, Netherlands, Portugal, Spain, Japan, China, Indonesia, Turkey, Singapore, Estonia, Latin America).
+- Discovered **three category-defining international benchmarks**:
+  1. **KAMAMESHI (`S123`, Japan — Nippon Steel spinout):** Closest global commercial twin to PartRescue (QR stock tracking + cross-factory sharing of obsolete/long-lead spares + procurement risk heatmap).
+  2. **SparePartsNow (`S114`, Germany):** Dedicated B2B exchange for surplus/used/refurbished industrial automation & MRO spares.
+  3. **Schaeffler Medias Interchange (`S133`, Germany):** Industry-standard **Green / Yellow / Red traffic-light fitment UI** (`Green` = drop-in interchangeable, `Yellow` = conditional, `Red` = incompatible).
+- Discovered **international failure evidence** (`Yard Club`, `S166`, US — Caterpillar-acquired P2P heavy-equipment sharing wound down) reinforcing Tolexo/Shotang lessons on asset-risk, trust, and disintermediation.
+- **Deadline contradiction flagged (`S102`, `S170`):** Official site vs. Polyground wording — Polyground shows **Registration deadline: 19 Dec 2026** and **Round 1 Online Build: 11–20 Dec 2026**. Plan for the earlier cutoff risk (**tonight, 20 Dec 2026**).
+
+### International Coverage Breakdown (New in v2: `S106`–`S169`)
+- **Total sources:** `169` (`+64` new) — **Type A:** `64` (`+39`), **B:** `36` (`+6`), **C:** `23` (`+7`), **D:** `8` (`+1`), **E:** `10` (`+3`), **F:** `13` (`+4`), **G:** `5` (`+1`), **H:** `5` (`+2`), **I:** `5` (`+1`).
+- **Countries/regions covered outside India:** US, CA, UK, DE, FR, NL, PT, ES, JP, CN, ID, TR, SG, EE, MX/BR (LatAm).
+
+### v2 Landscape Additions (Selected)
+| Name | Country | What it does | Reusable Lesson | Rel. |
+|---|---|---|---|---|
+| **KAMAMESHI** (`S123`) | JP | Cross-factory spare-part sharing (Nippon Steel spinout) | QR stock + obsolete-part pooling + risk heatmap | 5 |
+| **SparePartsNow** (`S114`) | DE | Surplus/refurbished automation MRO exchange | Dedicated industrial surplus UX & trust badges | 5 |
+| **Schaeffler Medias** (`S133`) | DE | Bearing cross-reference interchange tool | **Green / Yellow / Red traffic-light fitment** | 5 |
+| **MonotaRO** (`S122`) | JP | Digital MRO e-commerce leader | Clean technical catalog + workshop speed | 5 |
+| **Mercateo / Unite** (`S112`) | DE | Indirect MRO procurement network | Aggregated multi-supplier catalogs | 4 |
+| **1688** (`S124`) | CN | Domestic factory-direct MRO wholesale | Bulk cost benchmark; high agent friction | 4 |
+| **PartsBase** (`S132`) | US | Urgent AOG aviation parts locator | Proves urgent high-stakes RFQ networks win | 4 |
+| **Octopart / Findchips** (`S129`, `S130`) | US | Live multi-distributor stock meta-search | Real-time quantity + lifecycle status | 4 |
+| **TecDoc / Autodoc** (`S134`, `S135`) | DE | Strict OE-to-aftermarket fitment linking | "Will this fit?" prevents costly returns | 4 |
+| **Grab / Bolt / AAA** (`S143`, `S144`) | SG/EE/US | Dispatch batching, fairness, safety tiers | Escalation & anti-starvation rules | 4 |
+| **Yard Club** (`S166`) | US | Failed P2P heavy equipment sharing | Avoid high-risk P2P ownership traps | 4 |
+| **ISO 15 / ISO 5753-1** (`S162`, `S163`) | Intl | Bearing dimensions & radial clearances | Ground truth for deterministic swap-safety | 5 |
+| **WCAG 2.2 / Material 3** (`S167`, `S168`) | Intl | `44px`–`48dp` touch target standards | Gloved/stressed maintenance phone ergonomics | 5 |
+
+### v2 Fit-Test Scoring Table (`(Impact + Value) - (Effort + Risk)`)
+| Upgrade | Status | Impact | Value | Effort | Risk | Score |
+|---|---|---:|---:|---:|---:|---:|
+| **Schaeffler traffic-light fitment (`G/A/R`)** | **IMPLEMENT v2** | 5 | 5 | 1 | 1 | **+8** |
+| **Two-tier expanding wave (`3 → +5`)** | **IMPLEMENT v2** | 5 | 5 | 2 | 1 | **+7** |
+| **Stock confirmation nudge banner + filter (`HolderPage`)** | **IMPLEMENT v2** | 4 | 5 | 1 | 1 | **+7** |
+| **Pickup handover code (`PK-XXXX`) + QR on Gate-Pass** | **IMPLEMENT v2** | 5 | 4 | 2 | 1 | **+6** |
+| **WCAG 2.2 / M3 `44px` touch-target pass** | **IMPLEMENT v2** | 3 | 5 | 1 | 1 | **+6** |
+| **90-sec demo scenario lock test + honest-label audit** | **IMPLEMENT v2** | 5 | 4 | 1 | 1 | **+7** |
+| Tally XML / OCR / vector DB / real payments | **SKIP (backlog)** | — | — | High | High | — |
+
+### Contradictions Found in v2
+1. **Junction 2027 deadline phrasing:** Polyground lists registration closing `19 Dec 2026` and Round 1 Online Build `11–20 Dec 2026` (exact hour unconfirmed vs user note of `19 Dec 5 PM` vs `20 Dec 11 PM`).
+2. **Consumer sharing vs. industrial reality:** Pitch decks cite Airbnb/Fat Llama (`S136`) as analogies, but Yard Club (`S166`) and Tolexo (`S095`) show industrial downtime stakes and credit cycles break naive P2P models.
+3. **Marketing "AI photo ID" vs. field OCR accuracy:** Commercial sites market instant camera lookup, while empirical `Tesseract.js` evidence (`S060`) warns stamped/oily nameplates fail frequently on `0`/`O` and `1`/`I`.
