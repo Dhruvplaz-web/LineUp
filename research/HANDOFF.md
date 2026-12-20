@@ -1,49 +1,43 @@
-# PartRescue Cold-Start Handoff
+# PartRescue Cold-Start Handoff (v2)
 
 **Date:** `2026-12-20`  
 **Repo:** `https://github.com/Dhruvplaz-web/LineUp` (local: `E:\Software\LineUp`)  
-**Branch:** `research-upgrades` (branched from `main` at `46933e0`, HEAD `e8da50f`)  
-**Node:** `v22.24.0` via `fnm` (system Node is `v26.7.0` — use Node 22 for `better-sqlite3`!)
+**Branch:** `solo/research-v2-upgrades` (branched from `research-upgrades` at `dec9b77`, which itself is branched from `main` at `46933e0`; nothing pushed to remote yet)  
+**Node:** `v22.24.0` via `fnm` (system Node is `v26.7.0` — always run `fnm use 22` for `better-sqlite3`!)
 
 ## What Was Done This Session
-1. Cloned `LineUp` at `46933e0`, verified baseline `npm install`, `npm test` (19/19), and `npm run build` under Node 22.
-2. Completed exhaustive public research across **105 sources** (25 live products, 30 GitHub repos, 16 OSS libs, Reddit/HN, arXiv, OEM bearing docs, post-mortems, UX, hackathon pages). Outputs in `/research/`:
-   - `sources.csv` (105 rows, types A–I)
-   - `RESEARCH_REPORT.md` (evidence-tagged report)
-   - `LICENCE_LEDGER.md` (strictly no code copied from unlicensed/AGPL repos)
-   - `THIRD_PARTY_NOTICES.md`
-   - `UPGRADE_BACKLOG.md`
-3. Implemented **8 atomic zero-dependency upgrades** on branch `research-upgrades` (NOT pushed to remote, NOT merged to `main` yet):
-   - `ca9f5ee` — Cross-brand bearing suffixes (`FAG`/`NSK`/`NTN`/`Timken`), Devanagari digits, Indic terms, ISO 5753-1 `C3` warning
-   - `a24d4c9` — Freshness traffic-light badge (`green`/`amber`/`red`) + collapsible deterministic Score math drawer
-   - `2903602` — MIHAN SEZ gate-exit warning + 4-step escalation ladder
-   - `e0cb8c7` — Dispatch terms (`loan_48h`/`direct_sale`/`mutual_swap`), printable Gate-Pass modal (`GP-XXXXX`), WhatsApp `wa.me` handoff
-   - `f5ce9c3` — Messy WhatsApp/Excel paste-text preview import in `HolderPage`
-   - `1d86a16` — Lifecycle HTTP integration tests (`requests.test.ts`: masking, 3-distinct fan-out, 409 race, `GP-XXXXX`, decline-all → `expired`) + expired "Search again" button
-   - `6fdaf24` — Admin unmet-demand dealer stocking signal
-   - `e8da50f` — Lightweight `manifest.webmanifest`, `#111111` SVG icon, theme-color meta
+1. **International research expansion (`c45c65a`):** Expanded `research/sources.csv` from **105 → 169 unique URLs (`+64` new sources, zero duplicates)** across **all 9 types (A–I)** and **13+ countries/regions outside India** (US, CA, UK, DE, FR, NL, PT, ES, JP, CN, ID, TR, SG, EE, LatAm). Key finds: `KAMAMESHI` (JP, Nippon Steel spinout), `SparePartsNow` (DE), `Schaeffler Medias Interchange` (`GREEN/YELLOW/RED` fitment), `Yard Club` failure post-mortem (US), `ISO 15` & `ISO 5753-1`, `WCAG 2.2` / Material 3 `44px–48dp` targets.
+2. **Upgraded docs & teammate requests:** Updated `RESEARCH_REPORT.md` (v2 addendum + fit-test scoring table), `LICENCE_LEDGER.md`, `THIRD_PARTY_NOTICES.md`, added `CHANGELOG_v2.md`, `docs/REQUESTS_TO_DISTRIBUTION.md` (left `Dockerfile`, CI, deploy config, `manifest.webmanifest` branding, and `README.md` top section untouched for teammate), and 6 design notes under `docs/design-notes/`.
+3. **Implemented 6 v2 upgrades on `solo/research-v2-upgrades` (1 commit each):**
+   - `81bbf77` — Schaeffler-style `GREEN`/`AMBER`/`RED` traffic-light fitment badges (`ResultsPage.tsx`)
+   - `ff5a820` — Two-tier expanding wave fan-out (`POST /api/requests/:id/expand`, top 3 → next 5 distinct holders + UI buttons on `RequestPage.tsx`)
+   - `708bdcc` — Handover pickup code (`PK-XXXX`) + pure-SVG offline QR code in printable Gate-Pass modal (`react-qr-code@2.2.0`, `MIT`, `19.5 KB` unpacked — only new dependency)
+   - `697bf49` — Holder freshness confirmation nudge banner & `Needs confirm` filter chip (`HolderPage.tsx`)
+   - `72d838b` — WCAG 2.2 / Material 3 `>= 44 px` touch-target pass across 12 interactive controls
+   - `e5f445c` — Full 90-second Hingna demo lock integration test (`requests.test.ts`: zero exact ≤5 km, `h-01` `6205-ZZ` at ~2.97 km `verify`, `h-10` exact at ~8.97 km, 3-distinct fan-out, atomic accept + `GP-XXXXX` + `PK-XXXX` + `409`, decline-all → `expired`, expand wave, Admin `/api/impact` + `/api/cluster-risk`)
 
 ## Current Verification State
-- **`npm test`:** `2 passed (2)`, **`23/23` tests passing** (`matcher.test.ts` 20 + `requests.test.ts` 3).
-- **`npm run build`:** Both `server` (`tsc`) and `client` (`tsc -b && vite build`) exit `0`.
-- **Hard constraints preserved:** Deterministic part identity/ranking, phone masking pre-accept, `Simulated data` & `Assumption` labels, optional AI OFF by default, demo-only `X-Persona-Id`.
+- **`npm test`:** `2 passed (2)`, **`24/24` tests passing** (`matcher.test.ts` 20 + `requests.test.ts` 4).
+- **`npm run build`:** Server (`tsc`) + Client (`tsc -b && vite build`) exit `0` (`dist/assets/index-*.js` is `551.63 kB` minified / `164.85 kB` gzipped due to Leaflet + `react-qr-code`).
+- **Honest-labelling audit:** Every page (`Home`, `Results`, `Request`, `Admin`, `About` + `Layout` header) explicitly marks `Simulated data` / `Assumption`.
+- **`npm audit` (read-only, unforced):** `1 high` prod advisory (`zod <4.6.6`, `GHSA-mrhx-c7xc-m3w5` — fix is breaking `zod@4.6.7`); `4` total including dev deps (`1 mod`, `1 high`, `2 crit`). Left unforced per policy.
+- **Live browser UAT:** **BLOCKED** — `chrome_devtools` MCP server is not connected in this environment (cannot open Chrome for visual 1440px/375px, OSM tile, print preview, or mic check).
 
 ## How to Run (Windows PowerShell)
 ```powershell
 fnm env --shell power-shell | Out-String | Invoke-Expression; fnm use 22
 npm test
 npm run build
-npm start   # http://localhost:3001 (serves /api/* + client/dist)
+npm start   # http://localhost:3001
 ```
 
-## Pending / Next Steps
-1. **Review & merge `research-upgrades` → `main` & push** (all 8 upgrade commits + `/research/` deliverables are committed locally on `research-upgrades`; nothing has been pushed yet).
-2. **Live visual browser UAT** at `1440 px` & `375 px` (check OSM tiles, Gate-Pass print modal, mobile bottom nav, console errors, Web Speech mic).
-3. **Local `docker build`** test + verify `manifest.webmanifest` / `icon.svg` served cleanly.
-4. **Optional:** Code-split Leaflet (`522.6 kB` main chunk warning) and review 4 `npm audit` findings.
-5. **Highest-ROI next feature:** Two-tier expanding wave (`3 → 5`) or Tally XML purchase-record `P(has)` importer (see `UPGRADE_BACKLOG.md`).
+## Exact Next Steps (In Order)
+1. **Confirm Round 1 deadline** with organizer (Polyground lists `19 Dec` reg / `11–20 Dec 2026` build round).
+2. **Run live browser UAT** once `chrome_devtools` MCP is connected (or manually in Chrome DevTools at `1440×900` & `375×812`): test OSM tiles, Gate-Pass print preview + QR code, Escape close, console errors, Web Speech mic fallback.
+3. **Teammate distribution tasks** (see `docs/REQUESTS_TO_DISTRIBUTION.md`): `docker build` cold-start smoke test, update `README.md` top section, triage `zod@4.6.7` + dev audit findings, review lazy-loading `ResultsMap` to cut bundle `< 500 kB`.
+4. **Review & merge** `research-upgrades` + `solo/research-v2-upgrades` → `main` (and delete scratch clones outside repo when done).
 
-## Known Issues / Gotchas
-- `better-sqlite3` prefers Node 22 LTS (use `fnm use 22` in each new PowerShell session).
+## Known Bugs / Gotchas
+- System Node is `v26.7.0` (breaks `npm view` and dislikes `better-sqlite3`); always run `fnm use 22`.
+- Re-confirming a `csv`/`register_photo` row keeps its provenance `source`, so `HolderPage`'s `Needs confirm` filter still flags `source !== 'manual'` rows even after confirming (consider adding a `human_confirmed` boolean if desired later).
 - `Aryan-Lade/PARTLYNX` returned HTTP `404` on GitHub (`2026-12-20`).
-- Scratch clones of competitor repos sit outside the repo in the conversation artifact scratch folder — never copy code from unlicensed repos.
