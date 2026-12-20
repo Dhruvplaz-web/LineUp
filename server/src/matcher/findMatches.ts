@@ -1,5 +1,5 @@
 import type { PartFamily } from '../types.js';
-import { normalize, parseBearing, type ParsedBearing } from './normalize.js';
+import { cleanTokens, normalize, parseBearing, type ParsedBearing } from './normalize.js';
 import { fuzzyMatch } from './fuzzy.js';
 
 export interface MatchCandidate {
@@ -50,6 +50,11 @@ function evaluateBearingSwapSafety(
       label: 'Seal type not specified',
       detail: `Confirm whether your machine needs contact seals (2RS), metal shields (ZZ), or open bearing. This item is ${candidate.seal}.`,
     });
+  } else if (!candidate.sealSpecified) {
+    checks.push({
+      label: 'Candidate seal type not specified',
+      detail: `Confirm the stock seal type before fitting. Your machine requires ${wanted.seal}; the stock description does not specify a seal.`,
+    });
   } else if (wanted.seal !== candidate.seal) {
     const pair = new Set([wanted.seal, candidate.seal]);
     if (pair.has('2RS') && pair.has('ZZ')) {
@@ -71,7 +76,7 @@ function evaluateBearingSwapSafety(
     checks.push({
       label: `Clearance difference (${wanted.clearance} vs ${candidate.clearance})`,
       detail:
-        'C3 clearance allows more thermal expansion and tighter interference fits than normal (C0). Confirm shaft/housing fit and operating temperature.',
+        'C3 clearance allows more thermal expansion and tighter interference fits than normal (C0/CN) under ISO 5753-1 (6205: 13–28 µm vs 5–20 µm). Never fit normal clearance in a hot motor specified for C3 — risk of seizure.',
     });
   }
 
@@ -135,7 +140,7 @@ export function findMatches<T extends MatchCandidate>(
         candBearing.widthMm === parsedWanted.widthMm;
 
       if (sameDims) {
-        const sameSeal = parsedWanted.sealSpecified && candBearing.seal === parsedWanted.seal;
+        const sameSeal = parsedWanted.sealSpecified && candBearing.sealSpecified && candBearing.seal === parsedWanted.seal;
         const sameClearance = candBearing.clearance === parsedWanted.clearance;
 
         if (sameSeal && sameClearance) {
@@ -218,11 +223,16 @@ export function findMatches<T extends MatchCandidate>(
   }
 
   // Strategy 3: Fuzzy fallback (token overlap + Levenshtein <= 2)
+  const beltQuery = cleanTokens(query).some((token) => ['vbelt', 'belt', 'section'].includes(token));
   for (const candidate of catalog) {
+    if (beltQuery && candidate.family !== 'belt') continue;
     const fuzzy = fuzzyMatch(query, candidate.rawName, candidate.canonicalCode);
     if (!fuzzy.matched) continue;
 
-    if (fuzzy.minDistance === 0 && fuzzy.score >= 0.99) {
+    // Token containment alone is insufficient evidence of a specific part identity.
+    const sameIdentity = /\d/.test(normalizedQuery) &&
+      normalizedQuery === normalize(candidate.canonicalCode ?? candidate.rawName);
+    if (sameIdentity && fuzzy.minDistance === 0 && fuzzy.score >= 0.99) {
       exact.push({
         candidate,
         matchType: 'exact',

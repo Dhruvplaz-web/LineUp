@@ -50,16 +50,28 @@ searchRouter.post('/explain', async (req: Request, res: Response) => {
   }
 
   const { query, candidateCode, matchType, swapChecks } = parsed.data;
+  const suppliedFacts = [
+    query,
+    candidateCode,
+    matchType,
+    ...swapChecks.flatMap((check) => [check.label, check.detail]),
+  ].join(' ').toLowerCase();
   const prompt = [
-    'You are explaining an industrial spare-part match to a factory maintenance engineer in plain English (max 80 words).',
-    'Do NOT change or override the match classification.',
+    'Explain this deterministic spare-part match for a factory maintenance engineer.',
+    'Write 2-3 concise sentences and no more than 80 words.',
+    'Use only the supplied facts below. Do not infer, add, or replace part identity, match classification, compatibility, dimensions, ratings, tolerances, materials, standards, or other technical specifications.',
+    'Do not mention specifications unless they are written verbatim in the supplied facts.',
+    'If the supplied facts are not enough for a useful explanation, say that the deterministic match should be verified using the supplied checks.',
+    '',
     `Engineer asked for: "${query}"`,
     `Deterministic matcher found: "${candidateCode}" (${matchType}).`,
     swapChecks.length
-      ? `Checks to highlight: ${swapChecks.map((c) => `${c.label}: ${c.detail}`).join(' | ')}`
-      : 'No swap safety warnings.',
+      ? `Supplied checks: ${swapChecks.map((c) => `${c.label}: ${c.detail}`).join(' | ')}`
+      : 'Supplied checks: none.',
   ].join('\n');
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -69,10 +81,11 @@ searchRouter.post('/explain', async (req: Request, res: Response) => {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-3-5-haiku-latest',
+        model: 'claude-haiku-5-5',
         max_tokens: 180,
         messages: [{ role: 'user', content: prompt }],
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -84,8 +97,31 @@ searchRouter.post('/explain', async (req: Request, res: Response) => {
       content?: Array<{ type: string; text?: string }>;
     };
     const text = data.content?.find((b) => b.type === 'text')?.text ?? '';
+    if (!text) {
+      res.status(502).json({ error: 'AI service returned no explanation.' });
+      return;
+    }
+
+    const technicalValues = [
+      ...text.toLowerCase().matchAll(/\b\d+(?:\.\d+)?\s*(?:mm|cm|inch(?:es)?|in|rpm|kn|kpa|mpa|psi|v|a|w|°c)\b/g),
+    ].map((match) => match[0].replace(/\s+/g, ' ').trim());
+    const normalizedSuppliedFacts = suppliedFacts.replace(/\s+/g, '');
+    const hasUngroundedTechnicalValue = technicalValues.some(
+      (value) => !normalizedSuppliedFacts.includes(value.replace(/\s+/g, ''))
+    );
+    if (hasUngroundedTechnicalValue) {
+      res.status(502).json({ error: 'AI explanation contained unsupported technical specifications.' });
+      return;
+    }
+
     res.json({ enabled: true, explanation: text });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      res.status(502).json({ error: 'Optional AI explanation service timed out.' });
+      return;
+    }
     res.status(502).json({ error: 'Could not reach optional AI explanation service.' });
+  } finally {
+    clearTimeout(timeout);
   }
 });

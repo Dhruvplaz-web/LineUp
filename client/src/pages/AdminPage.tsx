@@ -370,6 +370,28 @@ export function AdminPage() {
             </div>
           )}
 
+          {risk.unmetDemand && risk.unmetDemand.length > 0 && (
+            <div className="pt-3 border-t border-border space-y-2">
+              <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+                Unmet demand (expired or unmatched requests — dealer stocking signal)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {risk.unmetDemand.map((item) => (
+                  <div
+                    key={item.partQuery}
+                    className="p-3 rounded border border-red-200 bg-red-50 text-xs space-y-0.5"
+                  >
+                    <p className="font-semibold text-red-950 truncate">{item.partQuery}</p>
+                    <p className="text-red-900 tabular-nums">
+                      {item.requestCount} request{item.requestCount === 1 ? '' : 's'}
+                      {item.expiredCount > 0 ? ` · ${item.expiredCount} expired` : ''}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {risk.singleSourceWatchlist.length > 0 && (
             <div className="pt-3 border-t border-border space-y-2">
               <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">

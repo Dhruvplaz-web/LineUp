@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { runSearchQuery } from '../lib/searchService.js';
+import { ESTATE_COORDS } from '../types.js';
 import {
   RANKING_CONFIG,
   findMatches,
@@ -26,6 +28,152 @@ const SAMPLE_CATALOG: MatchCandidate[] = [
   { id: 'c12', rawName: 'Festo 5/2 solenoid valve 24vdc', canonicalCode: 'SOL-5-2-24V', family: 'valve' },
   { id: 'c13', rawName: 'Lovejoy spider L-095 PU', canonicalCode: 'COUPLING-L095', family: 'other' },
 ];
+
+// Exercise the real search service against seeded joined rows without touching a database.
+vi.mock('../db.js', async () => {
+  const { SEED_HOLDERS, SEED_PARTS, SEED_STOCK } = await import('../seed/data.js');
+  return {
+    getDb: () => ({
+      prepare: () => ({
+        all: () => SEED_STOCK.map((stock) => {
+          const holder = SEED_HOLDERS.find((h) => h.id === stock.holder_id)!;
+          const part = SEED_PARTS.find((p) => p.id === stock.part_id);
+          return {
+            ...stock,
+            stock_id: stock.id,
+            last_confirmed_at: new Date(Date.now() - stock.minutes_ago * 60_000).toISOString(),
+            stock_simulated: 1,
+            holder_name: holder.name,
+            holder_type: holder.type,
+            estate: holder.estate,
+            lat: holder.lat,
+            lng: holder.lng,
+            trust_score: holder.trust_score,
+            verified: Number(holder.verified),
+            avg_response_min: holder.avg_response_min,
+            canonical_code: part?.canonical_code ?? null,
+            family: part?.family ?? null,
+            part_name: part?.name ?? null,
+            specs_json: JSON.stringify(part?.specs ?? {}),
+          };
+        }),
+      }),
+    }),
+  };
+});
+
+describe('matcher edge regressions', () => {
+  it.each([
+    ['NSK 6205DDU C3', '6205-2RS-C3'],
+    ['FAG 6205-2ZR-C3', '6205-ZZ-C3'],
+    ['NTN 6205LLU C3', '6205-2RS-C3'],
+    ['NTN 6205LLB C3', '6205-2RS-C3'],
+    ['Timken 6205-PP C3', '6205-2RS-C3'],
+  ])('preserves seal and clearance for %s', (query, code) => {
+    expect(normalize(query)).toBe(code);
+    const result = findMatches(query, [
+      ...SAMPLE_CATALOG,
+      { id: 'zz-c3', rawName: '6205-ZZ-C3', canonicalCode: '6205-ZZ-C3', family: 'bearing' },
+    ]);
+    expect(result.exact.map((m) => m.candidate.canonicalCode)).toEqual([code]);
+    const normal = result.equivalents.find((m) => m.candidate.id === 'c1')!;
+    expect(normal.swapSafety?.safe).toBe('verify');
+    expect(normal.swapSafety?.checks.some((c) =>
+      c.label.includes('Clearance') && c.detail.includes('ISO 5753-1') && c.detail.includes('seizure')
+    )).toBe(true);
+  });
+
+  it.each(['6205', '६२०५ बेयरिंग'])('requires seal verification for %s', (query) => {
+    const result = findMatches(query, SAMPLE_CATALOG);
+    expect(result.normalizedQuery).toBe('6205');
+    expect(result.exact).toEqual([]);
+    expect(result.equivalents.length).toBeGreaterThan(0);
+    for (const match of result.equivalents) {
+      expect(match.swapSafety?.safe).toBe('verify');
+      expect(match.swapSafety?.checks.some((c) => c.label === 'Seal type not specified')).toBe(true);
+    }
+  });
+
+  it('reports both seal and clearance differences without calling them exact', () => {
+    const result = findMatches('6205-2RS', [
+      { id: 'both', rawName: '6205-ZZ-C3', canonicalCode: '6205-ZZ-C3', family: 'bearing' },
+    ]);
+    expect(result.exact).toEqual([]);
+    expect(result.equivalents).toHaveLength(1);
+    expect(result.equivalents[0].swapSafety?.safe).toBe('verify');
+    expect(result.equivalents[0].swapSafety?.checks.map((c) => c.label)).toEqual([
+      'Seal difference (2RS vs ZZ)', 'Clearance difference (C0 vs C3)',
+    ]);
+  });
+
+  it.each(['6204-2RS', '6205-2RS'])('keeps different bearing dimensions reference-only for %s', (query) => {
+    const result = findMatches(query, SAMPLE_CATALOG);
+    const other = query.startsWith('6204') ? 'c1' : 'c5';
+    expect([...result.exact, ...result.equivalents].some((m) => m.candidate.id === other)).toBe(false);
+    expect(result.similar.find((m) => m.candidate.id === other)?.note).toBe('Not a match, for reference only');
+  });
+
+  it('does not infer a bearing match from conflicting belt text in 6204 पटटा', () => {
+    expect(parseBearing('6204 पटटा')).toBeNull();
+    const result = findMatches('6204 पटटा', SAMPLE_CATALOG);
+    expect([...result.exact, ...result.equivalents]).toEqual([]);
+  });
+
+  it('resolves the abbreviated solenoid query deterministically', () => {
+    const result = findMatches('solenoid vlv 5/2 24vdc', SAMPLE_CATALOG);
+    expect(result.normalizedQuery).toBe('SOL-5-2-24V');
+    expect(result.strategy).toBe('canonical_exact');
+    expect(result.exact.map((m) => m.candidate.id)).toEqual(['c12']);
+    expect(result.equivalents).toEqual([]);
+  });
+
+  it.each(['bearing', 'sensor'])('does not declare generic %s queries safe exact matches', (query) => {
+    const result = findMatches(query, SAMPLE_CATALOG);
+    expect(result.exact).toEqual([]);
+    expect(result.equivalents.length + result.similar.length).toBeGreaterThan(0);
+    expect(result.equivalents.every((m) => m.swapSafety?.safe === 'verify')).toBe(true);
+  });
+
+  it('requires verification when the candidate seal is unknown', () => {
+    const result = findMatches('6205-OPEN', [
+      { id: 'unknown', rawName: '6205 bearing', canonicalCode: '6205', family: 'bearing' },
+    ]);
+    expect(result.exact).toEqual([]);
+    expect(result.equivalents).toHaveLength(1);
+    expect(result.equivalents[0].swapSafety?.safe).toBe('verify');
+    expect(result.equivalents[0].swapSafety?.checks.some((c) => c.label.includes('not specified'))).toBe(true);
+  });
+
+  it.each(['normal', 'line_down'] as const)('sorts zero stock last under %s even with better logistics', (urgency) => {
+    const now = Date.parse('2026-12-20T12:00:00Z');
+    const common = { lastConfirmedAt: new Date(now).toISOString(), name: 'Stock' };
+    const result = rank([
+      { ...common, holderId: 'empty', lat: 21.1, lng: 78.99, qty: 0, trustScore: 100, avgResponseMin: 0 },
+      { ...common, holderId: 'available', lat: 20.9, lng: 79.1, qty: 1, trustScore: 0, avgResponseMin: 45 },
+    ], { lat: 21.1, lng: 78.99 }, urgency, now);
+    expect(result[0].item.holderId).toBe('available');
+    expect(result[1].item.holderId).toBe('empty');
+    expect(result[1].score).toBeGreaterThan(result[0].score);
+  });
+});
+
+describe('search service estate warnings', () => {
+  it.each([
+    ['outside', ESTATE_COORDS.Hingna, true],
+    ['inside', ESTATE_COORDS.MIHAN, false],
+  ] as const)('sets MIHAN warnings when searching from %s', (_name, location, expected) => {
+    const result = runSearchQuery({ q: '6205-2RS', ...location, urgency: 'line_down' });
+    const mihan = result.rescueRanked.filter((item) => item.estate === 'MIHAN');
+    expect(mihan.length).toBeGreaterThan(0);
+    for (const item of [...result.exact, ...result.equivalents, ...result.rescueRanked, ...result.similar]) {
+      const warning = item.estate === 'MIHAN' && expected;
+      expect(item.sezWarning).toBe(warning);
+      if (item.matchType !== 'similar') {
+        expect(item.reasons.some((reason) => reason.includes('MIHAN SEZ'))).toBe(warning);
+      }
+    }
+  });
+});
 
 describe('normalize', () => {
   it('resolves all five required 6205-2RS variants', () => {
@@ -68,6 +216,19 @@ describe('normalize', () => {
     expect(normalize('Kirloskar motor 2 hp 415V')).toBe('MOTOR-2HP-3P');
     expect(normalize('rotary seal 25*47*7')).toBe('OIL-SEAL-25X47X7');
     expect(normalize('Lovejoy spider L-095 PU')).toBe('COUPLING-L095');
+  });
+
+  it('normalizes cross-brand bearing seal suffixes (FAG, NSK, NTN, Timken) and Devanagari/Indic terms', () => {
+    expect(normalize('FAG 6205-2RSR')).toBe('6205-2RS');
+    expect(normalize('FAG 6205-2ZR')).toBe('6205-ZZ');
+    expect(normalize('NSK 6205DDU')).toBe('6205-2RS');
+    expect(normalize('NTN 6205LLU')).toBe('6205-2RS');
+    expect(normalize('NTN 6205LLB')).toBe('6205-2RS');
+    expect(normalize('Timken 6205-PP')).toBe('6205-2RS');
+    expect(normalize('Koyo 6205 2RS C3')).toBe('6205-2RS-C3');
+    expect(normalize('६२०५ 2rs बेयरिंग')).toBe('6205-2RS');
+    expect(normalize('पट्टा A ४२')).toBe('V-BELT-A42');
+    expect(normalize('patta A42')).toBe('V-BELT-A42');
   });
 
   it('strips punctuation and spaces on unrecognized free text', () => {

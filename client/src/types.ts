@@ -87,14 +87,23 @@ export interface SearchResultItem {
   source: 'manual' | 'csv' | 'register_photo';
   lastConfirmedAt: string;
   confirmedMinutesAgo: number;
+  freshnessStatus: 'green' | 'amber' | 'red';
   matchType: 'exact' | 'equivalent' | 'similar';
   matchLabel: 'Exact' | 'Safe equivalent' | 'Verify before swapping' | 'Reference only';
   confidence: number;
   swapSafety?: SwapSafety;
   note?: string;
   score: number;
+  scoreBreakdown?: {
+    distance: number;
+    availability: number;
+    trust: number;
+    response: number;
+    eta: number;
+  };
   distanceKm: number;
   etaMin: number;
+  sezWarning?: boolean;
   reasons: string[];
   simulated: boolean;
 }
@@ -116,6 +125,13 @@ export interface SearchResponse {
   strategy: 'bearing_exact' | 'canonical_exact' | 'fuzzy';
   location: { lat: number; lng: number };
   urgency: Urgency;
+  rankingWeights: {
+    distance: number;
+    availability: number;
+    trust: number;
+    response: number;
+    eta: number;
+  };
   aiEnabled: boolean;
   simulated: boolean;
   exact: SearchResultItem[];
@@ -126,6 +142,13 @@ export interface SearchResponse {
 
 export type RequestStatus = 'open' | 'accepted' | 'expired' | 'cancelled';
 export type TargetStatus = 'pinged' | 'accepted' | 'declined' | 'no_response';
+export type DispatchTerms = 'loan_48h' | 'direct_sale' | 'mutual_swap';
+
+export const DISPATCH_TERMS_LABELS: Record<DispatchTerms, string> = {
+  loan_48h: 'Emergency loan · 48-hr replacement',
+  direct_sale: 'Direct emergency sale',
+  mutual_swap: 'MIDC mutual-aid swap',
+};
 
 export interface HolderSummary {
   id: string;
@@ -174,6 +197,9 @@ export interface RequestResponse {
   acceptedHolderId: string | null;
   acceptedAt: string | null;
   deliveredAt: string | null;
+  dispatchTerms: DispatchTerms | null;
+  gatePassId: string | null;
+  pickupCode: string | null;
   simulated: boolean;
   targets: RequestTargetItem[];
   acceptedHolder: RequestTargetItem | null;
@@ -293,4 +319,9 @@ export interface ClusterRiskResponse {
   simulated: boolean;
   atRisk: ClusterRiskItem[];
   singleSourceWatchlist: ClusterRiskItem[];
+  unmetDemand?: Array<{
+    partQuery: string;
+    requestCount: number;
+    expiredCount: number;
+  }>;
 }

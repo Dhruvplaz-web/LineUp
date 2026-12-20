@@ -16,6 +16,7 @@ const respondSchema = z.object({
   holderId: z.string().trim().min(1),
   action: z.enum(['accept', 'decline']),
   etaMin: z.coerce.number().int().min(1).max(480).optional(),
+  dispatchTerms: z.enum(['loan_48h', 'direct_sale', 'mutual_swap']).optional(),
 });
 
 interface RequestRow {
@@ -30,6 +31,9 @@ interface RequestRow {
   accepted_holder_id: string | null;
   accepted_at: string | null;
   delivered_at: string | null;
+  dispatch_terms: string | null;
+  gate_pass_id: string | null;
+  pickup_code: string | null;
   simulated: number;
   matched_canonical_code: string | null;
 }
@@ -132,6 +136,9 @@ function formatRequestResponse(requestId: string) {
     acceptedHolderId: reqRow.accepted_holder_id,
     acceptedAt: reqRow.accepted_at,
     deliveredAt: reqRow.delivered_at,
+    dispatchTerms: reqRow.dispatch_terms,
+    gatePassId: reqRow.gate_pass_id,
+    pickupCode: reqRow.pickup_code,
     simulated: Boolean(reqRow.simulated),
     targets,
     acceptedHolder: acceptedTarget,
@@ -352,7 +359,7 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
   }
 
   const requestId = String(req.params.id);
-  const { holderId, action, etaMin } = parsed.data;
+  const { holderId, action, etaMin, dispatchTerms } = parsed.data;
   const db = getDb();
   const nowIso = new Date().toISOString();
 
@@ -395,6 +402,9 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
 
     if (action === 'accept') {
       const finalEta = etaMin ?? targetRow.eta_min ?? 20;
+      const finalTerms = dispatchTerms ?? 'loan_48h';
+      const gatePassId = `GP-${crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5)}`;
+      const pickupCode = `PK-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       // First accept wins: close all other pinged targets as no_response
       db.prepare(
         `UPDATE request_targets SET status = 'accepted', responded_at = ?, eta_min = ? WHERE id = ?`
@@ -410,10 +420,13 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
         SET status = 'accepted',
             accepted_holder_id = ?,
             accepted_at = ?,
+            dispatch_terms = ?,
+            gate_pass_id = ?,
+            pickup_code = ?,
             first_quote_at = COALESCE(first_quote_at, ?)
         WHERE id = ?
       `
-      ).run(holderId, nowIso, nowIso, requestId);
+      ).run(holderId, nowIso, finalTerms, gatePassId, pickupCode, nowIso, requestId);
     } else {
       db.prepare(
         `UPDATE request_targets SET status = 'declined', responded_at = ? WHERE id = ?`
@@ -446,4 +459,92 @@ requestsRouter.post('/requests/:id/respond', (req: Request, res: Response) => {
   }
 
   res.json(formatRequestResponse(requestId));
+});
+
+const expandSchema = z.object({
+  lat: z.coerce.number().min(-90).max(90).default(21.1),
+  lng: z.coerce.number().min(-180).max(180).default(78.99),
+});
+
+requestsRouter.post('/requests/:id/expand', (req: Request, res: Response) => {
+  const parsed = expandSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid location payload' });
+    return;
+  }
+
+  const requestId = String(req.params.id);
+  const db = getDb();
+  const reqRow = db
+    .prepare('SELECT id, part_query, urgency, status FROM requests WHERE id = ?')
+    .get(requestId) as
+    | { id: string; part_query: string; urgency: Urgency; status: RequestStatus }
+    | undefined;
+
+  if (!reqRow) {
+    res.status(404).json({ error: 'Request not found' });
+    return;
+  }
+  if (reqRow.status === 'accepted' || reqRow.status === 'cancelled') {
+    res.status(409).json({ error: `Cannot expand a ${reqRow.status} request.` });
+    return;
+  }
+
+  const existingTargets = db
+    .prepare('SELECT holder_id FROM request_targets WHERE request_id = ?')
+    .all(requestId) as Array<{ holder_id: string }>;
+  const alreadyPinged = new Set(existingTargets.map((t) => t.holder_id));
+
+  const search = runSearchQuery({
+    q: reqRow.part_query,
+    lat: parsed.data.lat,
+    lng: parsed.data.lng,
+    urgency: reqRow.urgency,
+  });
+
+  const seenNew = new Set<string>();
+  const nextHolders = search.rescueRanked
+    .filter((item) => {
+      if (item.qty <= 0 || alreadyPinged.has(item.holderId) || seenNew.has(item.holderId)) {
+        return false;
+      }
+      seenNew.add(item.holderId);
+      return true;
+    })
+    .slice(0, 5);
+
+  if (nextHolders.length === 0) {
+    res.status(404).json({
+      error: 'No additional unpinged holders match this part right now.',
+    });
+    return;
+  }
+
+  const expandTx = db.transaction(() => {
+    const startIdx = existingTargets.length;
+    const insertTarget = db.prepare(
+      `
+      INSERT INTO request_targets (
+        id, request_id, holder_id, stock_id, status, eta_min, simulated
+      ) VALUES (?, ?, ?, ?, 'pinged', ?, 1)
+    `
+    );
+    nextHolders.forEach((item, offset) => {
+      insertTarget.run(
+        `${requestId}-t${startIdx + offset + 1}`,
+        requestId,
+        item.holderId,
+        item.stockId,
+        item.etaMin
+      );
+    });
+    db.prepare(`UPDATE requests SET status = 'open' WHERE id = ?`).run(requestId);
+  });
+
+  expandTx();
+
+  res.json({
+    ...formatRequestResponse(requestId),
+    addedCount: nextHolders.length,
+  });
 });

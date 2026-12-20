@@ -1,12 +1,15 @@
 import { getDb } from '../db.js';
 import {
+  RANKING_CONFIG,
   findMatches,
+  haversineKm,
   rank,
   type MatchCandidate,
   type RankableHolder,
+  type ScoreBreakdown,
   type SwapSafety,
 } from '../matcher/index.js';
-import type { Estate, HolderType, PartFamily, StockCondition, StockSource, Urgency } from '../types.js';
+import { ESTATE_COORDS, type Estate, type HolderType, type PartFamily, type StockCondition, type StockSource, type Urgency } from '../types.js';
 
 interface JoinedStockRow {
   stock_id: string;
@@ -74,16 +77,29 @@ export interface SearchResultItem {
   source: StockSource;
   lastConfirmedAt: string;
   confirmedMinutesAgo: number;
+  freshnessStatus: 'green' | 'amber' | 'red';
   matchType: 'exact' | 'equivalent' | 'similar';
   matchLabel: 'Exact' | 'Safe equivalent' | 'Verify before swapping' | 'Reference only';
   confidence: number;
   swapSafety?: SwapSafety;
   note?: string;
   score: number;
+  scoreBreakdown?: ScoreBreakdown;
   distanceKm: number;
   etaMin: number;
+  sezWarning: boolean;
   reasons: string[];
   simulated: boolean;
+}
+
+function getFreshnessStatus(
+  confirmedMinutesAgo: number,
+  source: StockSource
+): 'green' | 'amber' | 'red' {
+  const days = confirmedMinutesAgo / (60 * 24);
+  if (days > 30) return 'red';
+  if (days > 7 || source !== 'manual') return 'amber';
+  return 'green';
 }
 
 function getMatchLabel(
@@ -177,6 +193,7 @@ export function runSearchQuery(params: {
 
   const matchResult = findMatches(q, catalog);
   const userLocation = { lat, lng };
+  const userInsideMihan = haversineKm(userLocation, ESTATE_COORDS.MIHAN) <= 4;
   const nowMs = Date.now();
 
   const toSearchItems = (
@@ -209,6 +226,7 @@ export function runSearchQuery(params: {
         source: m.candidate.source,
         lastConfirmedAt: m.candidate.lastConfirmedAt,
         confirmedMinutesAgo: 0,
+        freshnessStatus: 'amber',
         matchType: m.matchType,
         matchLabel: getMatchLabel(m.matchType, m.swapSafety),
         confidence: m.confidence,
@@ -217,6 +235,7 @@ export function runSearchQuery(params: {
         score: 0,
         distanceKm: 0,
         etaMin: 0,
+        sezWarning: m.candidate.estate === 'MIHAN' && !userInsideMihan,
         reasons: [],
         simulated: m.candidate.simulated,
       }));
@@ -232,6 +251,10 @@ export function runSearchQuery(params: {
 
     return ranked.map((r) => {
       const m = metaByStock.get(r.item.stockId)!;
+      const sezWarning = r.item.estate === 'MIHAN' && !userInsideMihan;
+      const reasons = sezWarning
+        ? [...r.reasons, 'MIHAN SEZ gate-exit clearance may add delay for non-SEZ delivery']
+        : r.reasons;
       return {
         stockId: r.item.stockId,
         holderId: r.item.holderId,
@@ -257,15 +280,18 @@ export function runSearchQuery(params: {
         source: r.item.source,
         lastConfirmedAt: r.item.lastConfirmedAt,
         confirmedMinutesAgo: r.confirmedMinutesAgo,
+        freshnessStatus: getFreshnessStatus(r.confirmedMinutesAgo, r.item.source),
         matchType: m.matchType,
         matchLabel: getMatchLabel(m.matchType, m.swapSafety),
         confidence: m.confidence,
         swapSafety: m.swapSafety,
         note: m.note,
         score: r.score,
+        scoreBreakdown: r.scoreBreakdown,
         distanceKm: r.distanceKm,
         etaMin: r.etaMin,
-        reasons: r.reasons,
+        sezWarning,
+        reasons,
         simulated: r.item.simulated,
       };
     });
@@ -286,6 +312,7 @@ export function runSearchQuery(params: {
     strategy: matchResult.strategy,
     location: userLocation,
     urgency,
+    rankingWeights: RANKING_CONFIG.weights[urgency],
     aiEnabled: Boolean(process.env.ANTHROPIC_API_KEY),
     simulated: true,
     exact: exactRanked,

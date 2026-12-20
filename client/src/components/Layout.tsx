@@ -50,7 +50,7 @@ export function Layout() {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `px-3 py-2 rounded text-sm font-medium transition-colors min-h-[40px] inline-flex items-center ${
+                  `px-3 py-2 rounded text-sm font-medium transition-colors min-h-[44px] inline-flex items-center ${
                     isActive
                       ? 'bg-text-primary text-surface-elevated'
                       : 'text-text-muted hover:text-text-primary hover:bg-surface'

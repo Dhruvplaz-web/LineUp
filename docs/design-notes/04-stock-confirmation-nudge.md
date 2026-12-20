@@ -1,0 +1,3 @@
+# Design Note 04 — Stock-Confirmation Nudge & Filter (`HolderPage`)
+
+Grounded in `arXiv:2606.18392v1` (`S160`, human-in-the-loop freshness in crowdsourced systems) and the Junction 2027 council memo (`S028`), stale inventory kills marketplace trust on the very first false positive. In `HolderPage.tsx`, we compute items that are either `> 7 days` unconfirmed or imported without human re-confirmation (`source !== 'manual'`). A prominent nudge banner surfaces the exact count with a one-tap **"Needs confirm"** filter toggle so holders can keep their surplus `GREEN` in seconds. Zero backend changes or new dependencies.

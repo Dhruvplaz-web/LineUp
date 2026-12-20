@@ -15,9 +15,11 @@ import {
 } from 'lucide-react';
 import { usePersona } from '../context/PersonaContext';
 import {
+  DISPATCH_TERMS_LABELS,
   HOLDER_TYPE_LABELS,
   type CsvPreviewResponse,
   type CsvPreviewRow,
+  type DispatchTerms,
   type HolderInboxItem,
   type HolderSummary,
   type StockItem,
@@ -55,6 +57,7 @@ export function HolderPage() {
   // Inbox state
   const [inbox, setInbox] = useState<HolderInboxItem[]>([]);
   const [etaDrafts, setEtaDrafts] = useState<Record<string, string>>({});
+  const [termsDrafts, setTermsDrafts] = useState<Record<string, DispatchTerms>>({});
   const [loadingInbox, setLoadingInbox] = useState(true);
   const [inboxError, setInboxError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
@@ -69,6 +72,7 @@ export function HolderPage() {
   const [loadingStock, setLoadingStock] = useState(true);
   const [stockError, setStockError] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [onlyNeedsConfirm, setOnlyNeedsConfirm] = useState(false);
 
   // Add item form (only raw_name required!)
   const [newRawName, setNewRawName] = useState('');
@@ -78,7 +82,8 @@ export function HolderPage() {
   const [addingItem, setAddingItem] = useState(false);
   const [addFeedback, setAddFeedback] = useState<string | null>(null);
 
-  // CSV preview/commit state
+  // CSV / Paste preview/commit state
+  const [pastedText, setPastedText] = useState('');
   const [csvPreview, setCsvPreview] = useState<CsvPreviewResponse | null>(null);
   const [csvRows, setCsvRows] = useState<CsvPreviewRow[]>([]);
   const [csvBusy, setCsvBusy] = useState(false);
@@ -183,14 +188,18 @@ export function HolderPage() {
     setActionMessage(null);
     try {
       const etaNum = Number(etaDrafts[item.targetId] ?? item.etaMin ?? 20);
+      const dispatchTerms: DispatchTerms = termsDrafts[item.targetId] ?? 'loan_48h';
       const res = await apiFetch(`/api/requests/${encodeURIComponent(item.requestId)}/respond`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           holderId: selectedHolderId,
           action,
-          ...(action === 'accept' && Number.isFinite(etaNum) && etaNum > 0
-            ? { etaMin: Math.round(etaNum) }
+          ...(action === 'accept'
+            ? {
+                ...(Number.isFinite(etaNum) && etaNum > 0 ? { etaMin: Math.round(etaNum) } : {}),
+                dispatchTerms,
+              }
             : {}),
         }),
       });
@@ -294,6 +303,36 @@ export function HolderPage() {
     }
   }
 
+  async function handlePastePreview() {
+    if (!selectedHolderId || !pastedText.trim()) return;
+    setCsvBusy(true);
+    setCsvMessage(null);
+    setCsvPreview(null);
+    setCsvRows([]);
+    try {
+      const trimmed = pastedText.trim();
+      const firstLine = trimmed.split(/\r?\n/)[0] ?? '';
+      const hasHeader = /(item|part|desc|name|material|qty|quantity|uom)/i.test(firstLine);
+      const csv = hasHeader ? trimmed : `Item Desc,Qty Avail\n${trimmed}`;
+      const res = await apiFetch(
+        `/api/holders/${encodeURIComponent(selectedHolderId)}/stock/upload`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ csv }),
+        }
+      );
+      const json = (await res.json()) as CsvPreviewResponse & { error?: string };
+      if (!res.ok) throw new Error(json.error ?? `Preview failed (HTTP ${res.status})`);
+      setCsvPreview(json);
+      setCsvRows(json.rows);
+    } catch (err) {
+      setCsvMessage({ kind: 'err', text: (err as Error).message || 'Could not preview pasted text.' });
+    } finally {
+      setCsvBusy(false);
+    }
+  }
+
   async function handleCommitCsv() {
     if (!selectedHolderId) return;
     const selected = csvRows.filter((r) => r.include);
@@ -348,6 +387,17 @@ export function HolderPage() {
 
   const activeHolder = holders.find((h) => h.id === selectedHolderId);
   const includedCount = csvRows.filter((r) => r.include).length;
+  const needsConfirmIds = new Set(
+    stock
+      .filter((s) => {
+        const ageDays = (Date.now() - Date.parse(s.lastConfirmedAt)) / (60_000 * 60 * 24);
+        return ageDays > 7 || s.source !== 'manual';
+      })
+      .map((s) => s.id)
+  );
+  const visibleStock = onlyNeedsConfirm
+    ? stock.filter((s) => needsConfirmIds.has(s.id))
+    : stock;
 
   return (
     <div className="space-y-6">
@@ -415,7 +465,7 @@ export function HolderPage() {
           <button
             type="button"
             onClick={() => void loadInbox(selectedHolderId)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Refresh
@@ -500,8 +550,33 @@ export function HolderPage() {
                           max={480}
                           value={etaDrafts[item.targetId] ?? ''}
                           onChange={(e) => setEtaDrafts((prev) => ({ ...prev, [item.targetId]: e.target.value }))}
-                          className="w-32 min-h-[44px] px-3 rounded border border-border bg-surface-elevated text-sm tabular-nums"
+                          className="w-28 min-h-[44px] px-3 rounded border border-border bg-surface-elevated text-sm tabular-nums"
                         />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label htmlFor={`terms-${item.targetId}`} className="block text-xs font-medium text-text-muted">
+                          Dispatch terms
+                        </label>
+                        <select
+                          id={`terms-${item.targetId}`}
+                          value={termsDrafts[item.targetId] ?? 'loan_48h'}
+                          onChange={(e) =>
+                            setTermsDrafts((prev) => ({
+                              ...prev,
+                              [item.targetId]: e.target.value as DispatchTerms,
+                            }))
+                          }
+                          className="min-h-[44px] px-2.5 rounded border border-border bg-surface-elevated text-xs font-medium"
+                        >
+                          {(Object.entries(DISPATCH_TERMS_LABELS) as Array<[DispatchTerms, string]>).map(
+                            ([val, label]) => (
+                              <option key={val} value={val}>
+                                {label}
+                              </option>
+                            )
+                          )}
+                        </select>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -655,6 +730,28 @@ export function HolderPage() {
             />
           </label>
 
+          <div className="pt-2 border-t border-border space-y-2">
+            <label htmlFor="paste-stock-lines" className="block text-xs font-medium text-text-muted">
+              Or paste messy WhatsApp / Excel lines (preview before saving)
+            </label>
+            <textarea
+              id="paste-stock-lines"
+              rows={3}
+              value={pastedText}
+              onChange={(e) => setPastedText(e.target.value)}
+              placeholder={"SKF 6205 2RSH bearing, 4 pcs\nNBC 6204 rs berng, 3 nos\nपट्टा A ४२, 2"}
+              className="w-full p-2.5 rounded border border-border bg-surface text-xs font-mono text-text-primary placeholder:text-text-muted"
+            />
+            <button
+              type="button"
+              disabled={csvBusy || !pastedText.trim()}
+              onClick={() => void handlePastePreview()}
+              className="w-full min-h-[44px] rounded border border-border bg-surface hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold cursor-pointer"
+            >
+              {csvBusy ? 'Parsing…' : 'Preview pasted lines'}
+            </button>
+          </div>
+
           {csvMessage && (
             <div
               role="status"
@@ -692,7 +789,7 @@ export function HolderPage() {
                   setCsvPreview(null);
                   setCsvRows([]);
                 }}
-                className="min-h-[40px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-3 rounded border border-border text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -700,7 +797,7 @@ export function HolderPage() {
                 type="button"
                 disabled={csvBusy || includedCount === 0}
                 onClick={() => void handleCommitCsv()}
-                className="min-h-[40px] px-4 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-4 rounded bg-accent hover:bg-accent-hover disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
               >
                 {csvBusy ? 'Saving…' : `Commit ${includedCount} selected rows`}
               </button>
@@ -771,20 +868,45 @@ export function HolderPage() {
 
       {/* Stock List */}
       <section className="bg-surface-elevated border border-border rounded-lg p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-accent" aria-hidden="true" />
             <h2 className="text-base font-bold">Surplus Stock ({stock.length})</h2>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadStock(selectedHolderId)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {needsConfirmIds.size > 0 && (
+              <button
+                type="button"
+                aria-pressed={onlyNeedsConfirm}
+                onClick={() => setOnlyNeedsConfirm((prev) => !prev)}
+                className={`min-h-[44px] px-3 rounded border text-xs font-semibold cursor-pointer ${
+                  onlyNeedsConfirm
+                    ? 'bg-accent text-white border-accent'
+                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                }`}
+              >
+                Needs confirm ({needsConfirmIds.size})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void loadStock(selectedHolderId)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded border border-border text-xs font-semibold hover:bg-surface cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Refresh
+            </button>
+          </div>
         </div>
+
+        {needsConfirmIds.size > 0 && (
+          <div className="p-3 rounded border border-amber-300 bg-amber-50 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
+              {needsConfirmIds.size} item{needsConfirmIds.size === 1 ? '' : 's'} older than 7 days or unverified import — re-confirm to keep search rankings GREEN.
+            </span>
+          </div>
+        )}
 
         {stockError && (
           <div className="p-3 rounded border border-red-200 bg-red-50 text-red-900 text-xs flex items-center gap-2">
@@ -799,17 +921,25 @@ export function HolderPage() {
               <div key={i} className="h-14 bg-surface rounded border border-border" />
             ))}
           </div>
-        ) : stock.length === 0 ? (
-          <p className="text-sm text-text-muted py-4 text-center">No surplus items listed yet.</p>
+        ) : visibleStock.length === 0 ? (
+          <p className="text-sm text-text-muted py-4 text-center">
+            {onlyNeedsConfirm ? 'All items are freshly confirmed!' : 'No surplus items listed yet.'}
+          </p>
         ) : (
           <div className="divide-y divide-border">
-            {stock.map((item) => (
+            {visibleStock.map((item) => (
               <div
                 key={item.id}
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        needsConfirmIds.has(item.id) ? 'bg-accent' : 'bg-success'
+                      }`}
+                      aria-hidden="true"
+                    />
                     <span className="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-surface border border-border">
                       {item.canonicalCode ?? 'unmapped'}
                     </span>
@@ -825,7 +955,7 @@ export function HolderPage() {
                   type="button"
                   disabled={confirmingId === item.id}
                   onClick={() => void handleConfirmStock(item.id)}
-                  className="min-h-[40px] px-3 rounded border border-border bg-surface hover:border-success hover:text-success disabled:opacity-50 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-3 rounded border border-border bg-surface hover:border-success hover:text-success disabled:opacity-50 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
                 >
                   {confirmingId === item.id ? 'Confirming…' : 'Confirm still in stock'}
                 </button>

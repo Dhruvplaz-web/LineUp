@@ -35,25 +35,56 @@ function formatConfirmedText(minutesAgo: number): string {
   return `confirmed ${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
+function FreshnessBadge({ item }: { item: SearchResultItem }) {
+  const styles =
+    item.freshnessStatus === 'green'
+      ? 'bg-green-50 text-green-900 border-green-200'
+      : item.freshnessStatus === 'red'
+        ? 'bg-red-50 text-red-900 border-red-200'
+        : 'bg-amber-50 text-amber-900 border-amber-300';
+  const dot =
+    item.freshnessStatus === 'green'
+      ? 'bg-success'
+      : item.freshnessStatus === 'red'
+        ? 'bg-danger'
+        : 'bg-accent';
+  const label =
+    item.freshnessStatus === 'green'
+      ? formatConfirmedText(item.confirmedMinutesAgo)
+      : item.freshnessStatus === 'red'
+        ? `Stale · ${formatConfirmedText(item.confirmedMinutesAgo)}`
+        : `${item.source !== 'manual' ? 'Unverified import · ' : ''}${formatConfirmedText(item.confirmedMinutesAgo)}`;
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs font-medium ${styles}`}>
+      <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
 function MatchBadge({ item }: { item: SearchResultItem }) {
   if (item.matchType === 'exact') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-200 shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300 shrink-0">
+        <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />
         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-        Exact
+        Exact · Drop-in
       </span>
     );
   }
   if (item.swapSafety?.safe === true) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-blue-50 text-blue-900 border border-blue-200 shrink-0">
+      <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-semibold bg-green-50 text-green-900 border border-green-300 shrink-0">
+        <span className="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true" />
         <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
         Safe equivalent
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shrink-0">
+    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-300 shrink-0">
+      <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
       <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
       Verify before swapping
     </span>
@@ -81,6 +112,7 @@ export function ResultsPage() {
   const [sendingRequest, setSendingRequest] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [explainByStock, setExplainByStock] = useState<Record<string, { loading: boolean; text?: string; error?: string }>>({});
+  const [openMathByStock, setOpenMathByStock] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setDraftQuery(q);
@@ -372,6 +404,41 @@ export function ResultsPage() {
                   </div>
                 )}
 
+                {/* Escalation ladder summary */}
+                <div className="bg-surface-elevated border border-border rounded-lg p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  {(() => {
+                    const exactNear = data.exact.filter((i) => i.distanceKm <= 5 && i.qty > 0).length;
+                    const eqCount = data.equivalents.filter((i) => i.qty > 0).length;
+                    const outerOrClosed = data.rescueRanked.filter(
+                      (i) => (i.distanceKm > 5 || i.holderType === 'closed_unit') && i.qty > 0
+                    ).length;
+                    const repairCount = data.rescueRanked.filter(
+                      (i) => i.holderType === 'repair_shop' && i.qty > 0
+                    ).length;
+                    const steps = [
+                      { label: '1. Exact ≤ 5 km', count: exactNear },
+                      { label: '2. Equivalent (verify)', count: eqCount },
+                      { label: '3. Outer / Closed unit', count: outerOrClosed },
+                      { label: '4. Repair shop', count: repairCount },
+                    ];
+                    return steps.map((s) => (
+                      <div
+                        key={s.label}
+                        className={`px-2.5 py-2 rounded border ${
+                          s.count > 0
+                            ? 'bg-green-50 border-green-200 text-green-950'
+                            : 'bg-surface border-border text-text-muted'
+                        }`}
+                      >
+                        <p className="font-semibold truncate">{s.label}</p>
+                        <p className="tabular-nums text-[11px]">
+                          {s.count > 0 ? `${s.count} option${s.count === 1 ? '' : 's'}` : 'None found'}
+                        </p>
+                      </div>
+                    ));
+                  })()}
+                </div>
+
                 <div className="space-y-3">
                   {data.rescueRanked.map((item, idx) => {
                     const isSelected = item.stockId === selectedStockId;
@@ -416,9 +483,13 @@ export function ResultsPage() {
                           <span className="font-medium">
                             Qty: {item.qty} {item.unit}
                           </span>
-                          <span className="text-xs text-text-muted">
-                            {formatConfirmedText(item.confirmedMinutesAgo)}
-                          </span>
+                          <FreshnessBadge item={item} />
+                          {item.sezWarning && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-red-200 bg-red-50 text-red-900 text-xs font-semibold">
+                              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                              SEZ gate exit
+                            </span>
+                          )}
                         </div>
 
                         <div className="text-xs text-text-muted flex flex-wrap items-center gap-2">
@@ -458,7 +529,25 @@ export function ResultsPage() {
                           </span>
 
                           <div className="flex items-center gap-2">
-                            <span className="tabular-nums">Score {item.score}</span>
+                            {item.scoreBreakdown && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMathByStock((prev) => ({
+                                    ...prev,
+                                    [item.stockId]: !prev[item.stockId],
+                                  }));
+                                }}
+                                aria-expanded={Boolean(openMathByStock[item.stockId])}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer tabular-nums"
+                              >
+                                Score {item.score} · math
+                              </button>
+                            )}
+                            {!item.scoreBreakdown && (
+                              <span className="tabular-nums">Score {item.score}</span>
+                            )}
                             {data.aiEnabled && (
                               <button
                                 type="button"
@@ -467,7 +556,7 @@ export function ResultsPage() {
                                   void handleExplain(item);
                                 }}
                                 disabled={explainState?.loading}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer"
                               >
                                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                                 {explainState?.loading ? 'Explaining…' : 'Explain'}
@@ -475,6 +564,27 @@ export function ResultsPage() {
                             )}
                           </div>
                         </div>
+
+                        {openMathByStock[item.stockId] && item.scoreBreakdown && (
+                          <div className="p-3 rounded border border-border bg-surface text-xs space-y-2 tabular-nums">
+                            <p className="font-semibold text-text-primary">
+                              Deterministic score breakdown ({urgency === 'line_down' ? 'LINE DOWN weights' : 'normal weights'})
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                              {(['distance', 'availability', 'trust', 'response', 'eta'] as const).map((key) => (
+                                <div key={key} className="p-2 rounded bg-surface-elevated border border-border">
+                                  <p className="uppercase text-[10px] font-semibold text-text-muted">{key}</p>
+                                  <p className="font-mono font-bold text-text-primary">
+                                    {(item.scoreBreakdown![key] * 100).toFixed(0)}%
+                                  </p>
+                                  <p className="text-[10px] text-text-muted">
+                                    wt {Math.round(data.rankingWeights[key] * 100)}%
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {explainState?.text && (
                           <p className="text-xs bg-surface border border-border rounded p-2.5 text-text-primary">
@@ -509,11 +619,17 @@ export function ResultsPage() {
           {data.similar.length > 0 && (
             <section className="bg-surface-elevated border border-border rounded-lg p-4 space-y-3 mt-4">
               <div>
-                <h2 className="text-sm font-bold text-text-primary">
-                  Similar sizes — not a match, for reference only
-                </h2>
-                <p className="text-xs text-text-muted">
-                  Different dimensions or specs. These are never ranked as rescue options.
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold bg-red-50 text-red-900 border border-red-200">
+                    <span className="w-2 h-2 rounded-full bg-danger shrink-0" aria-hidden="true" />
+                    Not compatible
+                  </span>
+                  <h2 className="text-sm font-bold text-text-primary">
+                    Similar sizes — reference only
+                  </h2>
+                </div>
+                <p className="text-xs text-text-muted mt-1">
+                  Different dimensions or specs (RED fitment). Never ranked as rescue options.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">

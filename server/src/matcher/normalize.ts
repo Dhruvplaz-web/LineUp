@@ -16,10 +16,25 @@ export interface ParsedBearing {
 }
 
 const BRAND_ALIASES = new Set([
-  'skf', 'fag', 'nbc', 'nsk', 'ntn', 'timken', 'local',
+  'skf', 'fag', 'nbc', 'nsk', 'ntn', 'timken', 'koyo', 'ina', 'local',
   'fenner', 'gates', 'pix', 'omron', 'festo', 'janatics',
   'crompton', 'kirloskar', 'abb', 'lovejoy', 'pf',
 ]);
+
+const DEVANAGARI_DIGITS: Record<string, string> = {
+  '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
+  '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
+};
+
+const INDIC_TERM_MAP: Array<[RegExp, string]> = [
+  [/बेयरिंग|बेरिंग|बैरींग/g, ' bearing '],
+  [/पट्टा|पट्टे|पटटा|बेल्ट/g, ' vbelt '],
+  [/वाल्व|वॉल्व/g, ' valve '],
+  [/सेंसर|सेन्सर/g, ' sensor '],
+  [/मोटर/g, ' motor '],
+  [/सील/g, ' seal '],
+  [/\bpatta\b/g, ' vbelt '],
+];
 
 const TYPO_MAP: Record<string, string> = {
   berng: 'bearing',
@@ -49,8 +64,11 @@ const TYPO_MAP: Record<string, string> = {
  */
 export function cleanTokens(text: string, options: { stripBrands?: boolean } = {}): string[] {
   const { stripBrands = true } = options;
-  const lowered = text
-    .toLowerCase()
+  let normalizedText = text.replace(/[०-९]/g, (ch) => DEVANAGARI_DIGITS[ch] ?? ch).toLowerCase();
+  for (const [pattern, replacement] of INDIC_TERM_MAP) {
+    normalizedText = normalizedText.replace(pattern, replacement);
+  }
+  const lowered = normalizedText
     .replace(/p\+f/g, 'pf')
     .replace(/\b5\s*\/\s*2\b/g, '5by2')
     .replace(/\b3\s*\/\s*2\b/g, '3by2')
@@ -91,10 +109,18 @@ export function parseBearing(code: string): ParsedBearing | null {
   if (!code || !code.trim()) return null;
 
   const tokens = cleanTokens(code);
+  // Explicit belt terminology must not be overridden by a bearing-shaped number.
+  if (tokens.some((token) => ['vbelt', 'belt', 'section'].includes(token))) return null;
   const compact = tokens.join('');
 
   // Match 60xx, 62xx, or 63xx base code with optional attached seal/clearance suffixes
-  const match = compact.match(/(6[023]\d{2})(2rsh|2rs1|2rs|rs1|rs|2z|zz|z|open)?(c3|c0|cn)?/);
+  // Includes SKF (2RS1/2RSH/2Z), FAG (2RSR/RSR/2ZR/ZR), NSK (DDU/DU/VV), NTN (LLU/LU/LLB), Timken (PP)
+  const SEAL_2RS_RE = /^(2rsh|2rs1|2rsr|2rs|rs1|rsr|rs|ddu|du|vv|llu|lu|llb|pp)$/;
+  const SEAL_ZZ_RE = /^(2zr|zr|2z|zz|z)$/;
+
+  const match = compact.match(
+    /(6[023]\d{2})(2rsh|2rs1|2rsr|2rs|rs1|rsr|rs|ddu|du|vv|llu|lu|llb|pp|2zr|zr|2z|zz|z|open)?(c3|c0|cn)?/
+  );
   if (!match) return null;
 
   const baseCode = match[1];
@@ -105,10 +131,10 @@ export function parseBearing(code: string): ParsedBearing | null {
   let sealSpecified = false;
   const rawSuffix = match[2] ?? '';
 
-  if (/^(2rsh|2rs1|2rs|rs1|rs)$/.test(rawSuffix) || tokens.some((t) => /^(2rsh|2rs1|2rs|rs1|rs)$/.test(t))) {
+  if (SEAL_2RS_RE.test(rawSuffix) || tokens.some((t) => SEAL_2RS_RE.test(t))) {
     seal = '2RS';
     sealSpecified = true;
-  } else if (/^(2z|zz|z)$/.test(rawSuffix) || tokens.some((t) => /^(2z|zz|z)$/.test(t))) {
+  } else if (SEAL_ZZ_RE.test(rawSuffix) || tokens.some((t) => SEAL_ZZ_RE.test(t))) {
     seal = 'ZZ';
     sealSpecified = true;
   } else if (rawSuffix === 'open' || tokens.includes('open')) {

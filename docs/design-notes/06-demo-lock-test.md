@@ -1,0 +1,3 @@
+# Design Note 06 — Full 90-Second Demo Path Lock Test
+
+Locks the exact Junction 2027 Hingna demo flow in Vitest against an isolated temp SQLite database: (1) search `"6205 2rs bearing"` with `LINE DOWN` from `(21.10, 78.99)` — asserts zero exact matches `<= 5 km`, `h-01` (`6205-ZZ`, `~2.97 km`) with `verify` swap-safety, and `h-10` (Closed Unit, `6205-2RS`, `~8.97 km`); (2) fan-out to 3 distinct holders with masked phones; (3) atomic accept with `GP-XXXXX` + `PK-XXXX` and `409` on competing accept; (4) Admin `/api/impact` reflects the rescue; (5) decline-all → `expired`, then `POST /api/requests/:id/expand` reopens with up to 5 additional distinct unpinged holders.
