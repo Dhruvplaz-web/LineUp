@@ -87,12 +87,20 @@ export interface SearchResultItem {
   source: 'manual' | 'csv' | 'register_photo';
   lastConfirmedAt: string;
   confirmedMinutesAgo: number;
+  freshnessStatus: 'green' | 'amber' | 'red';
   matchType: 'exact' | 'equivalent' | 'similar';
   matchLabel: 'Exact' | 'Safe equivalent' | 'Verify before swapping' | 'Reference only';
   confidence: number;
   swapSafety?: SwapSafety;
   note?: string;
   score: number;
+  scoreBreakdown?: {
+    distance: number;
+    availability: number;
+    trust: number;
+    response: number;
+    eta: number;
+  };
   distanceKm: number;
   etaMin: number;
   reasons: string[];
@@ -116,6 +124,13 @@ export interface SearchResponse {
   strategy: 'bearing_exact' | 'canonical_exact' | 'fuzzy';
   location: { lat: number; lng: number };
   urgency: Urgency;
+  rankingWeights: {
+    distance: number;
+    availability: number;
+    trust: number;
+    response: number;
+    eta: number;
+  };
   aiEnabled: boolean;
   simulated: boolean;
   exact: SearchResultItem[];

@@ -1,9 +1,11 @@
 import { getDb } from '../db.js';
 import {
+  RANKING_CONFIG,
   findMatches,
   rank,
   type MatchCandidate,
   type RankableHolder,
+  type ScoreBreakdown,
   type SwapSafety,
 } from '../matcher/index.js';
 import type { Estate, HolderType, PartFamily, StockCondition, StockSource, Urgency } from '../types.js';
@@ -74,16 +76,28 @@ export interface SearchResultItem {
   source: StockSource;
   lastConfirmedAt: string;
   confirmedMinutesAgo: number;
+  freshnessStatus: 'green' | 'amber' | 'red';
   matchType: 'exact' | 'equivalent' | 'similar';
   matchLabel: 'Exact' | 'Safe equivalent' | 'Verify before swapping' | 'Reference only';
   confidence: number;
   swapSafety?: SwapSafety;
   note?: string;
   score: number;
+  scoreBreakdown?: ScoreBreakdown;
   distanceKm: number;
   etaMin: number;
   reasons: string[];
   simulated: boolean;
+}
+
+function getFreshnessStatus(
+  confirmedMinutesAgo: number,
+  source: StockSource
+): 'green' | 'amber' | 'red' {
+  const days = confirmedMinutesAgo / (60 * 24);
+  if (days > 30) return 'red';
+  if (days > 7 || source !== 'manual') return 'amber';
+  return 'green';
 }
 
 function getMatchLabel(
@@ -209,6 +223,7 @@ export function runSearchQuery(params: {
         source: m.candidate.source,
         lastConfirmedAt: m.candidate.lastConfirmedAt,
         confirmedMinutesAgo: 0,
+        freshnessStatus: 'amber',
         matchType: m.matchType,
         matchLabel: getMatchLabel(m.matchType, m.swapSafety),
         confidence: m.confidence,
@@ -257,12 +272,14 @@ export function runSearchQuery(params: {
         source: r.item.source,
         lastConfirmedAt: r.item.lastConfirmedAt,
         confirmedMinutesAgo: r.confirmedMinutesAgo,
+        freshnessStatus: getFreshnessStatus(r.confirmedMinutesAgo, r.item.source),
         matchType: m.matchType,
         matchLabel: getMatchLabel(m.matchType, m.swapSafety),
         confidence: m.confidence,
         swapSafety: m.swapSafety,
         note: m.note,
         score: r.score,
+        scoreBreakdown: r.scoreBreakdown,
         distanceKm: r.distanceKm,
         etaMin: r.etaMin,
         reasons: r.reasons,
@@ -286,6 +303,7 @@ export function runSearchQuery(params: {
     strategy: matchResult.strategy,
     location: userLocation,
     urgency,
+    rankingWeights: RANKING_CONFIG.weights[urgency],
     aiEnabled: Boolean(process.env.ANTHROPIC_API_KEY),
     simulated: true,
     exact: exactRanked,

@@ -35,6 +35,34 @@ function formatConfirmedText(minutesAgo: number): string {
   return `confirmed ${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
+function FreshnessBadge({ item }: { item: SearchResultItem }) {
+  const styles =
+    item.freshnessStatus === 'green'
+      ? 'bg-green-50 text-green-900 border-green-200'
+      : item.freshnessStatus === 'red'
+        ? 'bg-red-50 text-red-900 border-red-200'
+        : 'bg-amber-50 text-amber-900 border-amber-300';
+  const dot =
+    item.freshnessStatus === 'green'
+      ? 'bg-success'
+      : item.freshnessStatus === 'red'
+        ? 'bg-danger'
+        : 'bg-accent';
+  const label =
+    item.freshnessStatus === 'green'
+      ? formatConfirmedText(item.confirmedMinutesAgo)
+      : item.freshnessStatus === 'red'
+        ? `Stale · ${formatConfirmedText(item.confirmedMinutesAgo)}`
+        : `${item.source !== 'manual' ? 'Unverified import · ' : ''}${formatConfirmedText(item.confirmedMinutesAgo)}`;
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs font-medium ${styles}`}>
+      <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
 function MatchBadge({ item }: { item: SearchResultItem }) {
   if (item.matchType === 'exact') {
     return (
@@ -81,6 +109,7 @@ export function ResultsPage() {
   const [sendingRequest, setSendingRequest] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [explainByStock, setExplainByStock] = useState<Record<string, { loading: boolean; text?: string; error?: string }>>({});
+  const [openMathByStock, setOpenMathByStock] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setDraftQuery(q);
@@ -416,9 +445,7 @@ export function ResultsPage() {
                           <span className="font-medium">
                             Qty: {item.qty} {item.unit}
                           </span>
-                          <span className="text-xs text-text-muted">
-                            {formatConfirmedText(item.confirmedMinutesAgo)}
-                          </span>
+                          <FreshnessBadge item={item} />
                         </div>
 
                         <div className="text-xs text-text-muted flex flex-wrap items-center gap-2">
@@ -458,7 +485,25 @@ export function ResultsPage() {
                           </span>
 
                           <div className="flex items-center gap-2">
-                            <span className="tabular-nums">Score {item.score}</span>
+                            {item.scoreBreakdown && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMathByStock((prev) => ({
+                                    ...prev,
+                                    [item.stockId]: !prev[item.stockId],
+                                  }));
+                                }}
+                                aria-expanded={Boolean(openMathByStock[item.stockId])}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[32px] rounded border border-border bg-surface text-text-primary font-semibold hover:bg-zinc-200 cursor-pointer tabular-nums"
+                              >
+                                Score {item.score} · math
+                              </button>
+                            )}
+                            {!item.scoreBreakdown && (
+                              <span className="tabular-nums">Score {item.score}</span>
+                            )}
                             {data.aiEnabled && (
                               <button
                                 type="button"
@@ -475,6 +520,27 @@ export function ResultsPage() {
                             )}
                           </div>
                         </div>
+
+                        {openMathByStock[item.stockId] && item.scoreBreakdown && (
+                          <div className="p-3 rounded border border-border bg-surface text-xs space-y-2 tabular-nums">
+                            <p className="font-semibold text-text-primary">
+                              Deterministic score breakdown ({urgency === 'line_down' ? 'LINE DOWN weights' : 'normal weights'})
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                              {(['distance', 'availability', 'trust', 'response', 'eta'] as const).map((key) => (
+                                <div key={key} className="p-2 rounded bg-surface-elevated border border-border">
+                                  <p className="uppercase text-[10px] font-semibold text-text-muted">{key}</p>
+                                  <p className="font-mono font-bold text-text-primary">
+                                    {(item.scoreBreakdown![key] * 100).toFixed(0)}%
+                                  </p>
+                                  <p className="text-[10px] text-text-muted">
+                                    wt {Math.round(data.rankingWeights[key] * 100)}%
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {explainState?.text && (
                           <p className="text-xs bg-surface border border-border rounded p-2.5 text-text-primary">
